@@ -16,6 +16,8 @@ return [
     'blocked_email_domains' => [
         'mial.com',
         'moal.com',
+        'kllo.com',
+        'apaya.com',
     ],
 
     /*

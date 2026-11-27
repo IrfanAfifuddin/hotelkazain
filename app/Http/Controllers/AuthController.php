@@ -8,6 +8,8 @@ use App\Models\Room;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
@@ -28,7 +30,13 @@ class AuthController extends Controller
      */
     public function processLogin(LoginRequest $request)
     {
-        $request->ensureIsNotRateLimited();
+        try {
+            $request->ensureIsNotRateLimited();
+        } catch (ValidationException $e) {
+            $seconds = RateLimiter::availableIn($request->throttleKey());
+
+            return back()->withErrors($e->errors())->with('rate_limit_seconds', $seconds)->onlyInput('username');
+        }
 
         if (Auth::attempt($request->only('username', 'password'))) {
             $request->clearRateLimiter();
@@ -52,9 +60,15 @@ class AuthController extends Controller
 
         $request->hitRateLimiter();
 
+        if (RateLimiter::attempts($request->throttleKey()) < LoginRequest::MAX_ATTEMPTS) {
+            return back()->withErrors([
+                'username' => 'Username atau Password Salah',
+            ])->onlyInput('username');
+        }
+
         return back()->withErrors([
-            'username' => 'Username atau Password Salah',
-        ])->onlyInput('username');
+            'username' => 'Terlalu banyak percobaan login. Silakan coba lagi dalam 120 detik.',
+        ])->with('rate_limit_seconds', LoginRequest::DECAY_SECONDS)->onlyInput('username');
     }
 
     /**

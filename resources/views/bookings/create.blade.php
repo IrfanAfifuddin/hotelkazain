@@ -126,7 +126,7 @@
                                 </div>
                             </div>
                             <p class="text-xs text-kazain-muted">{{ $room->room_type }} Bed</p>
-                            <p class="text-xs mt-1 @if($room->room_status == 'Available') text-emerald-600 @elseif($room->room_status == 'Cleaning') text-amber-600 @else text-red-600 @endif">{{ $room->room_status }}</p>
+                            <p class="text-xs mt-1 room-status-text @if($room->room_status == 'Available') text-emerald-600 @elseif($room->room_status == 'Cleaning') text-amber-600 @else text-red-600 @endif">{{ $room->room_status }}</p>
                         </label>
                     @endforeach
                 </div>
@@ -234,6 +234,9 @@
     let roomCount = 1;
     let selectedRoomIds = [];
     let roomPricesMap = {}; // Map room IDs to their prices
+    let availabilityRefreshTimer = null;
+
+    const availableRoomsUrl = @json(auth()->user()->role === 'Admin' ? route('admin.pemesanan.available-rooms') : route('receptionist.pemesanan.available-rooms'));
 
     // Initialize on page load
     document.addEventListener('DOMContentLoaded', function() {
@@ -519,6 +522,91 @@
         checkInInput.setCustomValidity(valid ? '' : 'Waktu check-in tidak boleh sudah berlalu.');
         error.textContent = valid ? '' : 'Waktu check-in tidak boleh sudah berlalu. Pilih waktu sekarang atau setelahnya.';
         error.classList.toggle('hidden', valid);
+
+        // Perbarui status ketersediaan kamar sesuai rentang waktu terpilih.
+        scheduleAvailabilityRefresh();
+    }
+
+    function scheduleAvailabilityRefresh() {
+        if (availabilityRefreshTimer) {
+            clearTimeout(availabilityRefreshTimer);
+        }
+        availabilityRefreshTimer = setTimeout(refreshRoomAvailability, 250);
+    }
+
+    async function refreshRoomAvailability() {
+        const checkInInput = document.getElementById('check_in_time');
+        if (!checkInInput.value || !availableRoomsUrl) {
+            return;
+        }
+
+        const bookingType = document.getElementById('booking_type').value;
+        const params = new URLSearchParams({
+            check_in_time: checkInInput.value,
+            booking_type: bookingType,
+        });
+
+        try {
+            const response = await fetch(`${availableRoomsUrl}?${params.toString()}`, {
+                headers: { 'Accept': 'application/json' },
+            });
+            if (!response.ok) {
+                return;
+            }
+            const data = await response.json();
+            applyAvailability(data.rooms || []);
+        } catch (error) {
+            // Biarkan status terakhir bila permintaan gagal.
+        }
+    }
+
+    function applyAvailability(rooms) {
+        const statusById = {};
+        rooms.forEach(room => {
+            statusById[String(room.id)] = room;
+        });
+
+        document.querySelectorAll('.room-card').forEach(card => {
+            const roomId = card.getAttribute('data-room-id');
+            const info = statusById[roomId];
+            if (!info) {
+                return;
+            }
+
+            const checkbox = card.querySelector('input[name="room_ids[]"]');
+            const statusEl = card.querySelector('.room-status-text');
+
+            if (info.is_available) {
+                card.classList.remove('opacity-60', 'cursor-not-allowed', 'border-red-200', 'bg-red-50');
+                card.classList.add('cursor-pointer');
+                checkbox.disabled = false;
+                if (statusEl) {
+                    statusEl.textContent = card.getAttribute('data-status');
+                    statusEl.className = 'text-xs mt-1 room-status-text ' + statusColorClass(card.getAttribute('data-status'));
+                }
+            } else {
+                card.classList.add('opacity-60', 'cursor-not-allowed');
+                card.classList.remove('cursor-pointer');
+                checkbox.disabled = true;
+                checkbox.checked = false;
+                if (statusEl) {
+                    statusEl.textContent = info.is_maintenance ? 'Maintenance' : 'Booked';
+                    statusEl.className = 'text-xs mt-1 room-status-text text-red-600';
+                }
+            }
+        });
+
+        updateRoomSelection();
+    }
+
+    function statusColorClass(status) {
+        if (status === 'Available') {
+            return 'text-emerald-600';
+        }
+        if (status === 'Cleaning') {
+            return 'text-amber-600';
+        }
+        return 'text-red-600';
     }
 
     // Add check-in validation on input

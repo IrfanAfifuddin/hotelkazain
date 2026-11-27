@@ -13,12 +13,12 @@ class LoginRequest extends FormRequest
     /**
      * Maximum number of failed login attempts before the account/IP is throttled.
      */
-    private const MAX_ATTEMPTS = 3;
+    public const MAX_ATTEMPTS = 3;
 
     /**
      * Number of seconds the login throttle remains active.
      */
-    private const DECAY_SECONDS = 120;
+    public const DECAY_SECONDS = 120;
 
     /**
      * Maximum number of characters allowed in a password.

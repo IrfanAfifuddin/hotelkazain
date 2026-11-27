@@ -347,7 +347,7 @@
                         <p class="mb-3 text-xs text-kazain-muted">Pilih satu atau lebih kamar yang tersedia.</p>
                         <div id="modal-rooms-container" class="grid grid-cols-2 gap-2 sm:grid-cols-3">
                             @forelse($availableRooms as $room)
-                                <label class="modal-room-card relative cursor-pointer rounded-xl border-2 border-kazain-border bg-kazain-surface p-3 transition hover:border-kazain-primary/40 hover:bg-gray-50" data-room-id="{{ $room->id }}" data-room-number="{{ $room->room_number }}" data-room-type="{{ $room->room_type }}" data-price-5="{{ $room->price_5_hours }}" data-price-8="{{ $room->price_8_hours }}" data-price-full="{{ $room->full_day_price }}">
+                                <label class="modal-room-card relative cursor-pointer rounded-xl border-2 border-kazain-border bg-kazain-surface p-3 transition hover:border-kazain-primary/40 hover:bg-gray-50" data-room-id="{{ $room->id }}" data-room-number="{{ $room->room_number }}" data-room-type="{{ $room->room_type }}" data-price-5="{{ $room->price_5_hours }}" data-price-8="{{ $room->price_8_hours }}" data-price-full="{{ $room->full_day_price }}" data-status="{{ $room->computed_status ?? $room->room_status }}">
                                     <input type="checkbox" name="room_ids[]" value="{{ $room->id }}" class="modal-room-checkbox sr-only" onchange="updateModalRoomSelection()">
                                     <div class="flex items-center justify-between mb-1">
                                         <span class="text-xs font-semibold text-kazain-text">No. {{ $room->room_number }}</span>
@@ -356,6 +356,7 @@
                                         </div>
                                     </div>
                                     <p class="text-xs text-kazain-muted">{{ $room->room_type }} Bed</p>
+                                    <p class="text-xs mt-1 modal-room-status-text @if(($room->computed_status ?? $room->room_status) == 'Available') text-emerald-600 @elseif(($room->computed_status ?? $room->room_status) == 'Cleaning') text-amber-600 @else text-red-600 @endif">{{ $room->computed_status ?? $room->room_status }}</p>
                                 </label>
                             @empty
                                 <p class="col-span-full text-xs text-kazain-muted text-center py-4">Tidak ada kamar yang tersedia saat ini</p>
@@ -633,6 +634,7 @@
         document.getElementById('modal_booking_type').value = value;
         markSelectedOption('booking_type', value);
         updateRoomCalculations();
+        scheduleModalAvailabilityRefresh();
     }
 
     function selectPaymentMethod(value) {
@@ -762,6 +764,15 @@
                 priceFull: parseFloat(card.getAttribute('data-price-full')) || 0,
             };
         });
+
+        const modalCheckInInput = document.getElementById('modal_check_in_time');
+        if (modalCheckInInput) {
+            modalCheckInInput.addEventListener('input', scheduleModalAvailabilityRefresh);
+            modalCheckInInput.addEventListener('change', scheduleModalAvailabilityRefresh);
+        }
+
+        // Render status awal saat halaman dimuat (jika sudah ada check-in default)
+        scheduleModalAvailabilityRefresh();
         updateModalRoomSelection();
     });
 
@@ -807,6 +818,91 @@
 
         changeModalGuests(0);
         updateRoomCalculations();
+    }
+
+    let modalAvailabilityTimer = null;
+    const modalAvailableRoomsUrl = @json(auth()->user()->role === 'Admin' ? route('admin.pemesanan.available-rooms') : route('receptionist.pemesanan.available-rooms'));
+
+    function scheduleModalAvailabilityRefresh() {
+        if (modalAvailabilityTimer) {
+            clearTimeout(modalAvailabilityTimer);
+        }
+        modalAvailabilityTimer = setTimeout(refreshModalAvailability, 250);
+    }
+
+    async function refreshModalAvailability() {
+        const checkInInput = document.getElementById('modal_check_in_time');
+        if (!checkInInput || !checkInInput.value || !modalAvailableRoomsUrl) {
+            return;
+        }
+
+        const bookingType = document.getElementById('modal_booking_type').value;
+        const params = new URLSearchParams({
+            check_in_time: checkInInput.value,
+            booking_type: bookingType,
+        });
+
+        try {
+            const response = await fetch(`${modalAvailableRoomsUrl}?${params.toString()}`, {
+                headers: { 'Accept': 'application/json' },
+            });
+            if (!response.ok) {
+                return;
+            }
+            const data = await response.json();
+            applyModalAvailability(data.rooms || []);
+        } catch (error) {
+            // Biarkan status terakhir bila permintaan gagal.
+        }
+    }
+
+    function applyModalAvailability(rooms) {
+        const statusById = {};
+        rooms.forEach(room => {
+            statusById[String(room.id)] = room;
+        });
+
+        document.querySelectorAll('.modal-room-card').forEach(card => {
+            const roomId = card.getAttribute('data-room-id');
+            const info = statusById[roomId];
+            if (!info) {
+                return;
+            }
+
+            const checkbox = card.querySelector('input[name="room_ids[]"]');
+            const statusEl = card.querySelector('.modal-room-status-text');
+
+            if (info.is_available) {
+                card.classList.remove('opacity-60', 'cursor-not-allowed');
+                card.classList.add('cursor-pointer');
+                checkbox.disabled = false;
+                if (statusEl) {
+                    statusEl.textContent = card.getAttribute('data-status');
+                    statusEl.className = 'text-xs mt-1 modal-room-status-text ' + modalStatusColorClass(card.getAttribute('data-status'));
+                }
+            } else {
+                card.classList.add('opacity-60', 'cursor-not-allowed');
+                card.classList.remove('cursor-pointer');
+                checkbox.disabled = true;
+                checkbox.checked = false;
+                if (statusEl) {
+                    statusEl.textContent = info.is_maintenance ? 'Maintenance' : 'Booked';
+                    statusEl.className = 'text-xs mt-1 modal-room-status-text text-red-600';
+                }
+            }
+        });
+
+        updateModalRoomSelection();
+    }
+
+    function modalStatusColorClass(status) {
+        if (status === 'Available') {
+            return 'text-emerald-600';
+        }
+        if (status === 'Cleaning') {
+            return 'text-amber-600';
+        }
+        return 'text-red-600';
     }
 
     // Perhitungan Realtime Total Harga dan Waktu Check-out

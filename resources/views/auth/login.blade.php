@@ -48,11 +48,14 @@
                             <svg class="mt-0.5 h-5 w-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24" aria-hidden="true">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m0 3h.008v.008H12v-.008ZM10.29 3.86 1.82 18.25A1.5 1.5 0 0 0 3.11 20.5h17.78a1.5 1.5 0 0 0 1.29-2.25L13.71 3.86a1.98 1.98 0 0 0-3.42 0Z" />
                             </svg>
-                            <span>{{ $errors->first() }}</span>
+                            <div>
+                                <span id="loginErrorText">{{ $errors->first() }}</span>
+                                <span id="countdownDisplay" class="hidden font-semibold"></span>
+                            </div>
                         </div>
                     @endif
 
-                    <form action="{{ route('login') }}" method="POST" class="space-y-5">
+                    <form action="{{ route('login') }}" method="POST" class="space-y-5" id="loginForm">
                         @csrf
 
                         <div>
@@ -71,7 +74,7 @@
                                     placeholder="Masukkan username"
                                     autocomplete="username"
                                     required
-                                    class="login-input h-12 w-full rounded-xl border border-kazain-border bg-kazain-surface pl-11 pr-4 text-sm text-kazain-text outline-none transition duration-150 placeholder:text-kazain-muted focus:border-kazain-primary focus:bg-white focus:ring-4 focus:ring-kazain-primary/20"
+                                    class="login-input h-12 w-full rounded-xl border border-kazain-border bg-kazain-surface pl-11 pr-4 text-sm text-kazain-text outline-none transition duration-150 placeholder:text-kazain-muted focus:border-kazain-primary focus:bg-white focus:ring-4 focus:ring-kazain-primary/20 disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                             </div>
                         </div>
@@ -91,14 +94,14 @@
                                     placeholder="Masukkan password"
                                     autocomplete="current-password"
                                     required
-                                    class="login-input h-12 w-full rounded-xl border border-kazain-border bg-kazain-surface pl-11 pr-12 text-sm text-kazain-text outline-none transition duration-150 placeholder:text-kazain-muted focus:border-kazain-primary focus:bg-white focus:ring-4 focus:ring-kazain-primary/20"
+                                    class="login-input h-12 w-full rounded-xl border border-kazain-border bg-kazain-surface pl-11 pr-12 text-sm text-kazain-text outline-none transition duration-150 placeholder:text-kazain-muted focus:border-kazain-primary focus:bg-white focus:ring-4 focus:ring-kazain-primary/20 disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                                 <button
                                     type="button"
                                     id="togglePassword"
                                     aria-label="Tampilkan password"
                                     aria-pressed="false"
-                                    class="absolute inset-y-0 right-0 flex items-center rounded-r-xl px-3.5 text-kazain-muted transition duration-150 hover:text-kazain-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kazain-primary"
+                                    class="absolute inset-y-0 right-0 flex items-center rounded-r-xl px-3.5 text-kazain-muted transition duration-150 hover:text-kazain-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kazain-primary disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                                     <svg id="eyeIcon" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24" aria-hidden="true">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z" />
@@ -113,9 +116,11 @@
 
                         <button
                             type="submit"
-                            class="h-12 w-full rounded-xl bg-kazain-primary px-4 text-sm font-semibold text-white shadow-sm transition duration-150 hover:bg-kazain-primary-hover focus:outline-none focus-visible:ring-4 focus-visible:ring-kazain-primary/30"
+                            id="submitButton"
+                            class="h-12 w-full rounded-xl bg-kazain-primary px-4 text-sm font-semibold text-white shadow-sm transition duration-150 hover:bg-kazain-primary-hover focus:outline-none focus-visible:ring-4 focus-visible:ring-kazain-primary/30 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-kazain-primary"
                         >
-                            Masuk ke akun
+                            <span id="submitButtonText">Masuk ke akun</span>
+                            <span id="submitCountdown" class="hidden"></span>
                         </button>
                     </form>
 
@@ -145,6 +150,68 @@
                 isPasswordHidden ? 'Sembunyikan password' : 'Tampilkan password',
             );
         });
+
+        // Rate limit countdown
+        (function () {
+            const retryAfter = @json(session('rate_limit_seconds'));
+            if (!retryAfter || retryAfter <= 0) {
+                return;
+            }
+
+            const usernameInput = document.getElementById('username');
+            const submitButton = document.getElementById('submitButton');
+            const submitButtonText = document.getElementById('submitButtonText');
+            const submitCountdown = document.getElementById('submitCountdown');
+            const countdownDisplay = document.getElementById('countdownDisplay');
+
+            let remaining = retryAfter;
+
+            function enableLoginForm() {
+                usernameInput.disabled = false;
+                passwordInput.disabled = false;
+                togglePasswordButton.disabled = false;
+                submitButton.disabled = false;
+                submitButtonText.classList.remove('hidden');
+                submitCountdown.classList.add('hidden');
+                countdownDisplay.classList.add('hidden');
+            }
+
+            function updateCountdown() {
+                if (remaining <= 0) {
+                    enableLoginForm();
+                    document.getElementById('loginErrorText').textContent = 'Anda dapat mencoba masuk kembali.';
+                    return;
+                }
+
+                const minutes = Math.floor(remaining / 60);
+                const seconds = remaining % 60;
+                const display = minutes > 0
+                    ? minutes + ' menit ' + seconds + ' detik'
+                    : seconds + ' detik';
+
+                submitCountdown.textContent = display;
+                countdownDisplay.textContent = ' (Coba lagi dalam ' + display + ')';
+                remaining--;
+            }
+
+            usernameInput.disabled = true;
+            passwordInput.disabled = true;
+            togglePasswordButton.disabled = true;
+            submitButton.disabled = true;
+
+            submitButtonText.classList.add('hidden');
+            submitCountdown.classList.remove('hidden');
+            countdownDisplay.classList.remove('hidden');
+
+            updateCountdown();
+            setInterval(updateCountdown, 1000);
+
+            window.addEventListener('pageshow', (event) => {
+                if (event.persisted) {
+                    enableLoginForm();
+                }
+            });
+        })();
     </script>
 </body>
 </html>

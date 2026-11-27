@@ -29,7 +29,7 @@ class LoginRateLimitTest extends TestCase
 
     public function test_login_is_blocked_after_three_failed_attempts(): void
     {
-        for ($attempt = 0; $attempt < 3; $attempt++) {
+        for ($attempt = 0; $attempt < 2; $attempt++) {
             $this->from('/login')
                 ->post('/login', [
                     'username' => $this->user->username,
@@ -38,6 +38,17 @@ class LoginRateLimitTest extends TestCase
                 ->assertRedirect('/login')
                 ->assertSessionHasErrors(['username' => 'Username atau Password Salah']);
         }
+
+        // Percobaan gagal ke-3 memicu masa tunggu 2 menit.
+        $this->from('/login')
+            ->post('/login', [
+                'username' => $this->user->username,
+                'password' => 'wrong-password',
+            ])
+            ->assertRedirect('/login')
+            ->assertSessionHasErrors('username');
+
+        $this->assertStringContainsString(self::THROTTLE_MESSAGE, $this->sessionErrorMessage('username'));
 
         $response = $this->from('/login')->post('/login', [
             'username' => $this->user->username,
@@ -107,7 +118,8 @@ class LoginRateLimitTest extends TestCase
 
         $this->post('/logout')->assertRedirect('/login');
 
-        for ($attempt = 0; $attempt < 3; $attempt++) {
+        // Setelah login sukses, counter reset. Lalu 2 gagal biasa, ke-3 throttle.
+        for ($attempt = 0; $attempt < 2; $attempt++) {
             $this->from('/login')
                 ->post('/login', [
                     'username' => $this->user->username,
@@ -115,6 +127,13 @@ class LoginRateLimitTest extends TestCase
                 ])
                 ->assertSessionHasErrors(['username' => 'Username atau Password Salah']);
         }
+
+        $this->from('/login')
+            ->post('/login', [
+                'username' => $this->user->username,
+                'password' => 'wrong-password',
+            ])
+            ->assertSessionHasErrors('username');
 
         $response = $this->from('/login')->post('/login', [
             'username' => $this->user->username,

@@ -15,10 +15,9 @@ class DashboardController extends Controller
      */
     public function index(): View
     {
-        $rooms = Room::with(['bookings' => function ($q) {
-            $q->whereIn('booking_status', ['Confirmed', 'Check-in', 'Check-out'])
-                ->orderBy('check_in_time', 'desc');
-        }])->get();
+        $rooms = Room::query()
+            ->orderBy('room_number')
+            ->get();
 
         $now = Carbon::now('Asia/Jakarta');
         $defaultCheckOut = (clone $now);
@@ -28,12 +27,10 @@ class DashboardController extends Controller
         $defaultCheckOut->setTime(12, 0);
         $unavailableRoomIds = Booking::overlappingRoomIds($now, $defaultCheckOut);
 
-        $availableRooms = $rooms
-            ->filter(fn ($r) => $r->computed_status === 'Available'
-                && ! in_array($r->id, $unavailableRoomIds, true))
-            ->sortBy('room_number');
+        $availableRooms = $rooms;
 
-        $availableCount = $availableRooms->count();
+        $availableCount = $rooms->filter(fn ($r) => $r->computed_status === 'Available'
+            && ! in_array($r->id, $unavailableRoomIds, true))->count();
         $occupiedCount = $rooms->filter(fn ($r) => $r->computed_status === 'Occupied')->count();
         $cleaningCount = $rooms->filter(fn ($r) => $r->computed_status === 'Cleaning')->count();
         $todayCheckInCount = Booking::whereDate('check_in_time', now('Asia/Jakarta')->toDateString())

@@ -102,8 +102,9 @@ class AdminDashboardBookingTest extends TestCase
         // Multi-room checkbox UI - check room 101 is available
         $response->assertSee('No. 101');
         $response->assertSee('King Bed');
-        // Kamar 102 yang Occupied tidak boleh ada di list kamar tersedia
-        $response->assertDontSee('No. 102');
+        // Semua kamar tetap dirender (termasuk Occupied), JS yang handle enable/disable
+        $response->assertSee('No. 102');
+        $response->assertSee('Twin Bed');
         $response->assertDontSee('<option value="QRIS">QRIS</option>', false);
     }
 
