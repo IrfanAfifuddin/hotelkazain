@@ -164,26 +164,45 @@
                                     @foreach ($statusOptions as $statusOption)
                                         @php
                                             $isCurrentStatus = $room->current_status === $statusOption['value'];
-                                            // Disable tombol Tersedia jika masih ada booking aktif
-                                            $shouldDisableAvailable = $statusOption['value'] === 'Available' && (bool) $room->active_booking;
-                                            // Disable tombol Terisi jika tidak ada booking aktif
-                                            $shouldDisableOccupied = $statusOption['value'] === 'Occupied' && ! (bool) $room->active_booking;
-                                            $isDisabled = $isCurrentStatus || $shouldDisableAvailable || $shouldDisableOccupied;
+
+                                            // Transisi tidak valid tetap terlihat nonaktif, tetapi tetap bisa diklik
+                                            // agar muncul popup penjelasan (tanpa mengirim request ke server).
+                                            $blockedMessage = null;
+                                            if ($statusOption['value'] === 'Available' && (bool) $room->active_booking) {
+                                                $blockedMessage = 'Tidak dapat mengubah status menjadi Tersedia karena masih ada tamu / booking aktif.';
+                                            } elseif ($statusOption['value'] === 'Occupied' && ! (bool) $room->active_booking) {
+                                                $blockedMessage = 'Tidak dapat mengubah status menjadi Terisi karena tidak ada booking aktif.';
+                                            }
+                                            $isBlocked = $blockedMessage !== null && ! $isCurrentStatus;
                                         @endphp
                                         <form action="{{ route($statusRoute, $room) }}" method="POST" onsubmit="return confirm('Apakah Anda yakin ingin mengubah status kamar ini?')">
                                             @csrf
                                             @method('PATCH')
-                                            <button
-                                                type="submit"
-                                                name="room_status"
-                                                value="{{ $statusOption['value'] }}"
-                                                aria-label="Set status kamar {{ $room->room_number }} menjadi {{ $statusOption['label'] }}"
-                                                aria-pressed="{{ $isCurrentStatus ? 'true' : 'false' }}"
-                                                @disabled($isDisabled)
-                                                class="w-full rounded-lg px-1.5 py-2 text-xs font-semibold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-kazain-primary/15 disabled:cursor-default {{ $isCurrentStatus ? $statusOption['activeClass'] : $statusOption['inactiveClass'] }}"
-                                            >
-                                                {{ $statusOption['label'] }}
-                                            </button>
+                                            @if ($isBlocked)
+                                                <button
+                                                    type="button"
+                                                    aria-label="Set status kamar {{ $room->room_number }} menjadi {{ $statusOption['label'] }}"
+                                                    aria-pressed="false"
+                                                    aria-disabled="true"
+                                                    data-room-status-blocked
+                                                    data-blocked-message="{{ $blockedMessage }}"
+                                                    class="w-full cursor-not-allowed rounded-lg px-1.5 py-2 text-xs font-semibold opacity-60 transition focus:outline-none focus-visible:ring-4 focus-visible:ring-kazain-primary/15 {{ $statusOption['inactiveClass'] }}"
+                                                >
+                                                    {{ $statusOption['label'] }}
+                                                </button>
+                                            @else
+                                                <button
+                                                    type="submit"
+                                                    name="room_status"
+                                                    value="{{ $statusOption['value'] }}"
+                                                    aria-label="Set status kamar {{ $room->room_number }} menjadi {{ $statusOption['label'] }}"
+                                                    aria-pressed="{{ $isCurrentStatus ? 'true' : 'false' }}"
+                                                    @disabled($isCurrentStatus)
+                                                    class="w-full rounded-lg px-1.5 py-2 text-xs font-semibold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-kazain-primary/15 disabled:cursor-default {{ $isCurrentStatus ? $statusOption['activeClass'] : $statusOption['inactiveClass'] }}"
+                                                >
+                                                    {{ $statusOption['label'] }}
+                                                </button>
+                                            @endif
                                         </form>
                                     @endforeach
                                 </div>
@@ -200,4 +219,63 @@
             @endif
         </section>
     </div>
+
+    {{-- Popup status kamar terkunci --}}
+    <div id="roomStatusBlockedModal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="roomStatusBlockedTitle">
+        <button type="button" data-room-status-blocked-close class="absolute inset-0 cursor-default bg-[#1d3027]/35 backdrop-blur-[2px]" aria-label="Tutup popup"></button>
+        <div class="absolute inset-0 flex items-center justify-center p-4">
+            <div class="relative w-full max-w-sm rounded-2xl border border-kazain-border bg-kazain-surface p-6 shadow-[0_24px_70px_-30px_rgba(29,48,39,0.45)]">
+                <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-[#f4eae7] text-[#975b50]">
+                    <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m0 3.75h.008v.008H12v-.008ZM21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                    </svg>
+                </span>
+                <h2 id="roomStatusBlockedTitle" class="mt-4 text-lg font-semibold text-kazain-text">Status tidak dapat diubah</h2>
+                <p id="roomStatusBlockedMessage" class="mt-1 text-sm leading-6 text-kazain-muted"></p>
+                <button type="button" data-room-status-blocked-dismiss class="mt-6 min-h-11 w-full rounded-xl bg-kazain-primary px-4 text-sm font-semibold text-white transition hover:bg-kazain-primary-hover focus:outline-none focus-visible:ring-4 focus-visible:ring-kazain-primary/20">
+                    Mengerti
+                </button>
+            </div>
+        </div>
+    </div>
 @endsection
+
+@push('scripts')
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const modal = document.getElementById('roomStatusBlockedModal');
+        const messageEl = document.getElementById('roomStatusBlockedMessage');
+        const dismissButton = modal ? modal.querySelector('[data-room-status-blocked-dismiss]') : null;
+
+        if (! modal || ! messageEl) {
+            return;
+        }
+
+        const openRoomStatusBlockedPopup = (message) => {
+            messageEl.textContent = message || 'Status kamar tidak dapat diubah.';
+            modal.classList.remove('hidden');
+            dismissButton?.focus();
+        };
+
+        const closeRoomStatusBlockedPopup = () => {
+            modal.classList.add('hidden');
+        };
+
+        document.querySelectorAll('[data-room-status-blocked]').forEach((button) => {
+            button.addEventListener('click', () => {
+                openRoomStatusBlockedPopup(button.dataset.blockedMessage);
+            });
+        });
+
+        modal.querySelectorAll('[data-room-status-blocked-close], [data-room-status-blocked-dismiss]').forEach((button) => {
+            button.addEventListener('click', closeRoomStatusBlockedPopup);
+        });
+
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && ! modal.classList.contains('hidden')) {
+                closeRoomStatusBlockedPopup();
+            }
+        });
+    });
+</script>
+@endpush

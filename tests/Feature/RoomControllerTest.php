@@ -103,6 +103,9 @@ class RoomControllerTest extends TestCase
             }
 
             $response->assertSee("onsubmit=\"return confirm('Apakah Anda yakin ingin mengubah status kamar ini?')\"", false);
+            $response->assertSee('data-room-status-blocked', false);
+            $response->assertSee('data-blocked-message="Tidak dapat mengubah status menjadi Terisi karena tidak ada booking aktif."', false);
+            $response->assertSee('data-blocked-message="Tidak dapat mengubah status menjadi Tersedia karena masih ada tamu / booking aktif."', false);
         }
     }
 

@@ -41,17 +41,6 @@
             </div>
         @endif
 
-        @if ($errors->any())
-            <div role="alert" class="rounded-2xl border border-[#e8c9c2] bg-[#fbf3f1] px-4 py-3.5 text-sm text-[#844a40]">
-                <p class="font-semibold">Periksa kembali data yang dimasukkan.</p>
-                <ul class="mt-2 list-inside list-disc space-y-1">
-                    @foreach ($errors->all() as $error)
-                        <li>{{ $error }}</li>
-                    @endforeach
-                </ul>
-            </div>
-        @endif
-
         <section class="overflow-hidden rounded-2xl border border-kazain-border bg-gray-100 shadow-sm">
             <div class="flex flex-col gap-4 border-b border-kazain-border px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                 <div>
@@ -128,7 +117,7 @@
         </section>
     </div>
 
-    <div id="userModal" class="fixed inset-0 z-50 hidden overflow-y-auto overscroll-contain" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div id="userModal" class="fixed inset-0 z-50 {{ $errors->any() ? '' : 'hidden' }} overflow-y-auto overscroll-contain" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
         <button type="button" class="absolute inset-0 cursor-default bg-[#1d3027]/35 backdrop-blur-[2px]" onclick="closeUserModal()" aria-label="Tutup formulir"></button>
         <div class="flex min-h-full items-center justify-center p-4">
             <div class="relative my-4 max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-kazain-border bg-kazain-surface p-5 shadow-[0_24px_70px_-30px_rgba(29,48,39,0.45)] sm:p-6">
@@ -137,23 +126,34 @@
                         <path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 0 1 2.625.372 9.337 9.337 0 0 1 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Z" />
                     </svg>
                 </span>
-                <h2 id="modalTitle" class="mt-4 text-lg font-semibold text-kazain-text">Tambah resepsionis</h2>
+                <h2 id="modalTitle" class="mt-4 text-lg font-semibold text-kazain-text">{{ old('user_id') ? 'Edit resepsionis' : 'Tambah resepsionis' }}</h2>
                 <p class="mt-1 text-sm text-kazain-muted">Isi informasi akun petugas resepsionis.</p>
 
-                <form id="userForm" method="POST" action="{{ route('admin.users.store') }}" class="mt-6 space-y-4">
+                <form
+                    id="userForm"
+                    method="POST"
+                    action="{{ old('user_id') ? url('/admin/kelola-akun/'.old('user_id')) : route('admin.users.store') }}"
+                    class="mt-6 space-y-4"
+                    novalidate
+                >
                     @csrf
-                    <div id="methodField"></div>
+                    <input type="hidden" name="user_id" id="inputUserId" value="{{ old('user_id') }}">
+                    <div id="methodField">@if (old('user_id')) @method('PUT') @endif</div>
+
                     <div class="space-y-1.5">
                         <label for="inputName" class="block text-xs font-semibold text-kazain-muted">Nama lengkap <span class="text-[#975b50]">*</span></label>
-                        <input type="text" name="user_name" id="inputName" required class="min-h-11 w-full rounded-xl border border-kazain-border bg-gray-50 px-3 text-sm text-kazain-text outline-none transition focus:border-kazain-primary focus:ring-4 focus:ring-kazain-primary/10">
+                        <input type="text" name="user_name" id="inputName" value="{{ old('user_name') }}" required aria-describedby="inputNameError" class="min-h-11 w-full rounded-xl border border-kazain-border bg-gray-50 px-3 text-sm text-kazain-text outline-none transition focus:border-kazain-primary focus:ring-4 focus:ring-kazain-primary/10">
+                        <p id="inputNameError" class="{{ $errors->has('user_name') ? '' : 'hidden' }} text-xs font-medium text-[#975b50]">{{ $errors->first('user_name') }}</p>
                     </div>
                     <div class="space-y-1.5">
                         <label for="inputUsername" class="block text-xs font-semibold text-kazain-muted">Username <span class="text-[#975b50]">*</span></label>
-                        <input type="text" name="username" id="inputUsername" required class="min-h-11 w-full rounded-xl border border-kazain-border bg-gray-50 px-3 text-sm text-kazain-text outline-none transition focus:border-kazain-primary focus:ring-4 focus:ring-kazain-primary/10">
+                        <input type="text" name="username" id="inputUsername" value="{{ old('username') }}" required aria-describedby="inputUsernameError" class="min-h-11 w-full rounded-xl border border-kazain-border bg-gray-50 px-3 text-sm text-kazain-text outline-none transition focus:border-kazain-primary focus:ring-4 focus:ring-kazain-primary/10">
+                        <p id="inputUsernameError" class="{{ $errors->has('username') ? '' : 'hidden' }} text-xs font-medium text-[#975b50]">{{ $errors->first('username') }}</p>
                     </div>
                     <div class="space-y-1.5">
-                        <label for="inputPassword" class="block text-xs font-semibold text-kazain-muted">Password <span id="passwordHint" class="font-normal text-kazain-muted">(Minimal 6 karakter)</span></label>
-                        <input type="password" name="password" id="inputPassword" class="min-h-11 w-full rounded-xl border border-kazain-border bg-gray-50 px-3 text-sm text-kazain-text outline-none transition focus:border-kazain-primary focus:ring-4 focus:ring-kazain-primary/10">
+                        <label for="inputPassword" class="block text-xs font-semibold text-kazain-muted">Password <span id="passwordHint" class="font-normal text-kazain-muted">{{ old('user_id') ? '(Kosongkan jika tidak ingin mengubah password)' : '(Wajib, minimal 6 karakter)' }}</span></label>
+                        <input type="password" name="password" id="inputPassword" minlength="6" @if (! old('user_id')) required @endif aria-describedby="inputPasswordError" class="min-h-11 w-full rounded-xl border border-kazain-border bg-gray-50 px-3 text-sm text-kazain-text outline-none transition focus:border-kazain-primary focus:ring-4 focus:ring-kazain-primary/10">
+                        <p id="inputPasswordError" class="{{ $errors->has('password') ? '' : 'hidden' }} text-xs font-medium text-[#975b50]">{{ $errors->first('password') }}</p>
                     </div>
                     <div class="flex gap-3 pt-2">
                         <button type="button" onclick="closeUserModal()" class="min-h-11 flex-1 rounded-xl border border-kazain-border bg-gray-50 px-4 text-sm font-medium text-kazain-text transition hover:bg-[#f4f5f1] focus:outline-none focus-visible:ring-4 focus-visible:ring-kazain-primary/15">
@@ -197,6 +197,74 @@
 
     @push('scripts')
         <script>
+            const userFieldErrors = {
+                inputName: document.getElementById('inputNameError'),
+                inputUsername: document.getElementById('inputUsernameError'),
+                inputPassword: document.getElementById('inputPasswordError'),
+            };
+
+            function setUserFieldError(inputId, message) {
+                const errorEl = userFieldErrors[inputId];
+
+                if (! errorEl) {
+                    return;
+                }
+
+                errorEl.textContent = message || '';
+                errorEl.classList.toggle('hidden', ! message);
+                document.getElementById(inputId).classList.toggle('border-[#975b50]', Boolean(message));
+            }
+
+            function clearUserFieldErrors() {
+                Object.keys(userFieldErrors).forEach((inputId) => setUserFieldError(inputId, ''));
+            }
+
+            function validateUserForm() {
+                clearUserFieldErrors();
+
+                const name = document.getElementById('inputName').value.trim();
+                const username = document.getElementById('inputUsername').value.trim();
+                const password = document.getElementById('inputPassword').value;
+                const isEdit = document.getElementById('inputUserId').value !== '';
+                let firstInvalid = null;
+
+                if (name === '') {
+                    setUserFieldError('inputName', 'Nama lengkap wajib diisi.');
+                    firstInvalid = firstInvalid || 'inputName';
+                }
+
+                if (username === '') {
+                    setUserFieldError('inputUsername', 'Username wajib diisi.');
+                    firstInvalid = firstInvalid || 'inputUsername';
+                }
+
+                if (! isEdit && password === '') {
+                    setUserFieldError('inputPassword', 'Password wajib diisi.');
+                    firstInvalid = firstInvalid || 'inputPassword';
+                } else if (password !== '' && password.length < 6) {
+                    setUserFieldError('inputPassword', 'Password minimal 6 karakter.');
+                    firstInvalid = firstInvalid || 'inputPassword';
+                }
+
+                if (firstInvalid) {
+                    document.getElementById(firstInvalid).focus();
+
+                    return false;
+                }
+
+                return true;
+            }
+
+            document.getElementById('userForm').addEventListener('submit', (event) => {
+                if (! validateUserForm()) {
+                    event.preventDefault();
+                }
+            });
+
+            Object.keys(userFieldErrors).forEach((inputId) => {
+                document.getElementById(inputId).addEventListener('input', () => setUserFieldError(inputId, ''));
+            });
+
             function openCreateModal() {
                 document.getElementById('modalTitle').innerText = 'Tambah resepsionis';
                 document.getElementById('userForm').action = "{{ route('admin.users.store') }}";
@@ -205,7 +273,9 @@
                 document.getElementById('inputUsername').value = '';
                 document.getElementById('inputPassword').value = '';
                 document.getElementById('inputPassword').required = true;
+                document.getElementById('inputUserId').value = '';
                 document.getElementById('passwordHint').innerText = '(Wajib, minimal 6 karakter)';
+                clearUserFieldErrors();
                 document.getElementById('userModal').classList.remove('hidden');
             }
 
@@ -217,7 +287,9 @@
                 document.getElementById('inputUsername').value = username;
                 document.getElementById('inputPassword').value = '';
                 document.getElementById('inputPassword').required = false;
+                document.getElementById('inputUserId').value = id;
                 document.getElementById('passwordHint').innerText = '(Kosongkan jika tidak ingin mengubah password)';
+                clearUserFieldErrors();
                 document.getElementById('userModal').classList.remove('hidden');
             }
 
