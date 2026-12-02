@@ -21,20 +21,38 @@ class BookingController extends Controller
      */
     public function index(Request $request)
     {
-        $search = $request->query('q');
+        $search = trim((string) $request->query('q'));
+
+        // Buang kata pengantar seperti "kamar", "no", "nomor" agar "kamar 01" cocok dengan room_number "01".
+        $roomSearch = trim(preg_replace('/\b(?:kamar|nomor|no|room|bed|unit)\b\.?\s*/i', ' ', $search));
+        $roomSearch = $roomSearch !== '' ? $roomSearch : $search;
 
         $query = Booking::with(['customer', 'room', 'rooms', 'extensions'])->latest();
 
         if ($search) {
-            $query->where(function ($q) use ($search) {
+            $query->where(function ($q) use ($search, $roomSearch) {
                 $q->where('booking_code', 'like', "%{$search}%")
                     ->orWhereHas('customer', function ($cq) use ($search) {
                         $cq->where('customer_name', 'like', "%{$search}%")
                             ->orWhere('phone_number', 'like', "%{$search}%");
                     })
-                    ->orWhereHas('room', function ($rq) use ($search) {
-                        $rq->where('room_number', 'like', "%{$search}%");
-                    });
+                    ->orWhereHas('room', function ($rq) use ($roomSearch) {
+                        $rq->where('room_number', 'like', "%{$roomSearch}%");
+                    })
+                    ->orWhereHas('rooms', function ($rq) use ($roomSearch) {
+                        $rq->where('room_number', 'like', "%{$roomSearch}%");
+                    })
+                    ->orWhere('booking_type', 'like', "%{$search}%");
+
+                $normalizedSearch = strtolower($search);
+
+                if (str_contains($normalizedSearch, 'full')) {
+                    $q->orWhere('booking_type', 'Full Day');
+                }
+
+                if (str_contains($normalizedSearch, 'short')) {
+                    $q->orWhereIn('booking_type', ['Short Time 5 Jam', 'Short Time 8 Jam']);
+                }
             });
         }
 
@@ -281,6 +299,7 @@ class BookingController extends Controller
                     'check_in_formatted' => $booking->check_in_time->format('d M Y H:i'),
                     'check_out_formatted' => $booking->check_out_time->format('d M Y H:i'),
                     'booking_status' => $booking->booking_status,
+                    'booking_type' => $booking->booking_type,
                     'total_price_formatted' => 'Rp '.number_format($booking->total_price, 0, ',', '.'),
                 ],
                 'stats' => [

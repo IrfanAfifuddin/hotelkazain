@@ -169,13 +169,15 @@
     {{-- 2. TABEL DATA PEMESANAN --}}
     {{-- Search & Filter Bar --}}
     <div class="rounded-2xl border border-kazain-border bg-gray-100 p-4 shadow-sm sm:p-5">
-        <form action="{{ route($bookingIndexRoute) }}" method="GET" class="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <form action="{{ route($bookingIndexRoute) }}" method="GET" id="bookingSearchForm" class="flex flex-col gap-3 sm:flex-row sm:items-center">
             <div class="relative min-w-0 flex-1">
                 <input
                     type="text"
                     name="q"
+                    id="bookingSearchInput"
                     value="{{ $search ?? '' }}"
-                    placeholder="Cari kode booking, nama customer, atau nomor kamar..."
+                    autocomplete="off"
+                    placeholder="Cari kode booking, nama customer, nomor kamar, atau durasi..."
                     class="min-h-11 w-full rounded-xl border border-kazain-border bg-kazain-surface py-2 pl-10 pr-4 text-sm text-kazain-text outline-none transition placeholder:text-kazain-muted/70 focus:border-kazain-primary focus:ring-4 focus:ring-kazain-primary/10"
                 >
                 <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-kazain-muted">
@@ -187,9 +189,7 @@
             <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-xl bg-kazain-primary px-5 text-sm font-semibold text-white transition hover:bg-kazain-primary-hover focus:outline-none focus-visible:ring-4 focus-visible:ring-kazain-primary/20">
                 Cari
             </button>
-            @if($search)
-                <a href="{{ route($bookingIndexRoute) }}" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-kazain-border bg-gray-50 px-4 text-sm font-medium text-kazain-muted transition hover:bg-[#f4f5f1] focus:outline-none focus-visible:ring-4 focus-visible:ring-kazain-primary/15">Reset</a>
-            @endif
+            <a href="{{ route($bookingIndexRoute) }}" id="bookingSearchReset" class="@if(!$search) hidden @endif inline-flex min-h-11 items-center justify-center rounded-xl border border-kazain-border bg-gray-50 px-4 text-sm font-medium text-kazain-muted transition hover:bg-[#f4f5f1] focus:outline-none focus-visible:ring-4 focus-visible:ring-kazain-primary/15">Reset</a>
         </form>
     </div>
 
@@ -199,7 +199,7 @@
             <div>
                 <div class="flex items-center gap-2.5">
                     <h2 class="text-base font-semibold text-kazain-text">Daftar Seluruh Pemesanan</h2>
-                    <span class="rounded-full bg-[#edf1ec] px-2.5 py-1 text-xs font-medium text-kazain-primary">{{ number_format($bookings->total(), 0, ',', '.') }}</span>
+                    <span id="bookingsTotalCount" class="rounded-full bg-[#edf1ec] px-2.5 py-1 text-xs font-medium text-kazain-primary">{{ number_format($bookings->total(), 0, ',', '.') }}</span>
                 </div>
                 <p class="mt-1 text-sm text-kazain-muted">Kelola reservasi dan informasi pembayaran tamu.</p>
             </div>
@@ -220,7 +220,7 @@
                         <th class="px-6 py-3 text-right">Aksi</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-kazain-border">
+                <tbody id="bookingsTableBody" class="divide-y divide-kazain-border">
                     @forelse($bookings as $b)
                         <tr class="transition hover:bg-[#f7f8f5]">
                             <td class="whitespace-nowrap px-6 py-4 font-semibold text-kazain-text">{{ $b->booking_code }}</td>
@@ -335,11 +335,9 @@
             </table>
         </div>
 
-        @if($bookings->hasPages())
-            <div class="border-t border-kazain-border px-5 py-4 sm:px-6">
-                {{ $bookings->links() }}
-            </div>
-        @endif
+        <div id="bookingsPagination" class="border-t border-kazain-border px-5 py-4 sm:px-6 @if(!$bookings->hasPages()) hidden @endif">
+            {{ $bookings->links() }}
+        </div>
     </section>
     </div>
 
@@ -721,6 +719,90 @@
 
     function closeDeleteModal() {
         document.getElementById('deleteModal').classList.add('hidden');
+    }
+
+    // Live search data pemesanan (tanpa harus menekan Enter)
+    const bookingSearchForm = document.getElementById('bookingSearchForm');
+    const bookingSearchInput = document.getElementById('bookingSearchInput');
+    const bookingSearchReset = document.getElementById('bookingSearchReset');
+    const bookingsTableBody = document.getElementById('bookingsTableBody');
+    let bookingSearchTimer = null;
+    let bookingSearchRequest = 0;
+
+    async function filterBookings() {
+        if (!bookingSearchForm || !bookingSearchInput || !bookingsTableBody) {
+            return;
+        }
+
+        const requestId = ++bookingSearchRequest;
+        const url = new URL(bookingSearchForm.action, window.location.origin);
+        const query = bookingSearchInput.value.trim();
+
+        if (query !== '') {
+            url.searchParams.set('q', query);
+        }
+
+        try {
+            const response = await fetch(url.toString(), {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            });
+
+            if (!response.ok || requestId !== bookingSearchRequest) {
+                return;
+            }
+
+            const html = await response.text();
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const freshBody = doc.getElementById('bookingsTableBody');
+
+            if (freshBody) {
+                bookingsTableBody.innerHTML = freshBody.innerHTML;
+            }
+
+            const currentCount = document.getElementById('bookingsTotalCount');
+            const freshCount = doc.getElementById('bookingsTotalCount');
+            if (currentCount && freshCount) {
+                currentCount.textContent = freshCount.textContent;
+            }
+
+            const currentPagination = document.getElementById('bookingsPagination');
+            const freshPagination = doc.getElementById('bookingsPagination');
+            if (currentPagination) {
+                currentPagination.innerHTML = freshPagination ? freshPagination.innerHTML : '';
+                currentPagination.classList.toggle('hidden', !freshPagination || freshPagination.classList.contains('hidden'));
+            }
+
+            if (bookingSearchReset) {
+                bookingSearchReset.classList.toggle('hidden', query === '');
+            }
+
+            window.history.replaceState(null, '', url.toString());
+        } catch (error) {
+            // Biarkan data terakhir tampil bila permintaan gagal.
+        }
+    }
+
+    if (bookingSearchInput) {
+        bookingSearchInput.addEventListener('input', () => {
+            clearTimeout(bookingSearchTimer);
+            bookingSearchTimer = setTimeout(filterBookings, 300);
+        });
+    }
+
+    if (bookingSearchForm) {
+        bookingSearchForm.addEventListener('submit', (event) => {
+            event.preventDefault();
+            clearTimeout(bookingSearchTimer);
+            filterBookings();
+        });
+    }
+
+    if (bookingSearchReset) {
+        bookingSearchReset.addEventListener('click', (event) => {
+            event.preventDefault();
+            bookingSearchInput.value = '';
+            filterBookings();
+        });
     }
 
     // Inisialisasi Kalender saat Halaman Selesai Dimuat

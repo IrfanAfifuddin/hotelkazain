@@ -88,6 +88,7 @@ class AdminDashboardBookingTest extends TestCase
         $response->assertSee('id="createBookingModal"', false);
         $response->assertSee('id="modal_customer_name"', false);
         $response->assertSee('id="modal_booking_type"', false);
+        $response->assertSee('data-booking-type="Short Time 5 Jam"', false);
         $response->assertSeeInOrder([
             'Data Customer',
             'Tipe dan Durasi',
@@ -106,6 +107,18 @@ class AdminDashboardBookingTest extends TestCase
         $response->assertSee('No. 102');
         $response->assertSee('Twin Bed');
         $response->assertDontSee('<option value="QRIS">QRIS</option>', false);
+    }
+
+    public function test_dashboard_available_count_plus_occupied_and_cleaning_equals_total_rooms(): void
+    {
+        $response = $this->actingAs($this->admin)->get(route('admin.dashboard'));
+
+        $total = Room::count();
+        $occupied = $response->viewData('occupiedCount');
+        $cleaning = $response->viewData('cleaningCount');
+        $available = $response->viewData('availableCount');
+
+        $this->assertSame($total, $available + $occupied + $cleaning);
     }
 
     public function test_admin_can_create_booking_via_ajax_from_dashboard(): void

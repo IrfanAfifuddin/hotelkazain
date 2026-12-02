@@ -39,6 +39,82 @@ class BookingControllerTest extends TestCase
         ]);
     }
 
+    public function test_booking_search_by_room_number_accepts_kamar_prefix(): void
+    {
+        $booking = $this->createExistingBooking($this->room, '2027-01-18 10:00:00', '2027-01-18 12:00:00');
+
+        $response = $this->actingAs($this->admin)
+            ->get(route('admin.pemesanan.index', ['q' => 'kamar 101']));
+
+        $response->assertOk();
+        $this->assertSame([$booking->id], $response->viewData('bookings')->pluck('id')->all());
+    }
+
+    public function test_booking_search_by_room_number_finds_secondary_pivot_room(): void
+    {
+        $secondaryRoom = Room::create([
+            'room_number' => '202',
+            'room_type' => 'Twin',
+            'room_status' => 'Available',
+            'price_5_hours' => 150000,
+            'price_8_hours' => 200000,
+            'full_day_price' => 350000,
+        ]);
+
+        $booking = $this->createExistingBooking(
+            $this->room,
+            '2027-01-18 10:00:00',
+            '2027-01-18 12:00:00',
+            'Confirmed',
+            [$secondaryRoom],
+        );
+
+        $response = $this->actingAs($this->admin)
+            ->get(route('admin.pemesanan.index', ['q' => 'kamar 202']));
+
+        $response->assertOk();
+        $this->assertSame([$booking->id], $response->viewData('bookings')->pluck('id')->all());
+    }
+
+    public function test_booking_search_by_duration_accepts_full_and_short_aliases(): void
+    {
+        $secondaryRoom = Room::create([
+            'room_number' => '202',
+            'room_type' => 'Twin',
+            'room_status' => 'Available',
+            'price_5_hours' => 150000,
+            'price_8_hours' => 200000,
+            'full_day_price' => 350000,
+        ]);
+
+        $fullDayBooking = $this->createExistingBooking(
+            $this->room,
+            '2027-01-18 10:00:00',
+            '2027-01-19 12:00:00',
+            'Confirmed',
+            [],
+            'Full Day',
+        );
+
+        $shortTimeBooking = $this->createExistingBooking(
+            $secondaryRoom,
+            '2027-01-18 10:00:00',
+            '2027-01-18 15:00:00',
+        );
+
+        $fullResponse = $this->actingAs($this->admin)
+            ->get(route('admin.pemesanan.index', ['q' => 'full time']));
+
+        $fullResponse->assertOk();
+        $this->assertSame([$fullDayBooking->id], $fullResponse->viewData('bookings')->pluck('id')->all());
+
+        $shortResponse = $this->actingAs($this->admin)
+            ->get(route('admin.pemesanan.index', ['q' => 'short']));
+
+        $shortResponse->assertOk();
+        $this->assertSame([$shortTimeBooking->id], $shortResponse->viewData('bookings')->pluck('id')->all());
+    }
+
     public static function fullDayCheckInCases(): array
     {
         return [
@@ -590,6 +666,7 @@ class BookingControllerTest extends TestCase
         string $checkOut,
         string $status = 'Confirmed',
         array $additionalRooms = [],
+        string $bookingType = 'Short Time 5 Jam',
     ): Booking {
         $customer = Customer::create([
             'customer_name' => 'Tamu Existing',
@@ -601,7 +678,7 @@ class BookingControllerTest extends TestCase
             'room_id' => $room->id,
             'customer_id' => $customer->id,
             'booking_code' => Booking::generateCode(),
-            'booking_type' => 'Short Time 5 Jam',
+            'booking_type' => $bookingType,
             'check_in_time' => $checkIn,
             'check_out_time' => $checkOut,
             'booking_status' => $status,

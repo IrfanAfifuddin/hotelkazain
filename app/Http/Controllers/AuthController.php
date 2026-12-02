@@ -92,21 +92,12 @@ class AuthController extends Controller
         }])->get();
 
         $now = Carbon::now('Asia/Jakarta');
-        $defaultCheckOut = (clone $now);
-        if ($now->hour >= 12) {
-            $defaultCheckOut->addDay();
-        }
-        $defaultCheckOut->setTime(12, 0);
-        $unavailableRoomIds = Booking::overlappingRoomIds($now, $defaultCheckOut);
 
-        $availableRooms = $rooms
-            ->filter(fn ($r) => $r->computed_status === 'Available'
-                && ! in_array($r->id, $unavailableRoomIds, true))
-            ->sortBy('room_number');
+        $availableRooms = $rooms->sortBy('room_number');
 
-        $availableCount = $availableRooms->count();
         $occupiedCount = $rooms->filter(fn ($r) => $r->computed_status === 'Occupied')->count();
         $cleaningCount = $rooms->filter(fn ($r) => $r->computed_status === 'Cleaning')->count();
+        $availableCount = $rooms->count() - $occupiedCount - $cleaningCount;
         $todayCheckInCount = Booking::whereDate('check_in_time', now('Asia/Jakarta')->toDateString())
             ->whereIn('booking_status', ['Confirmed', 'Check-in'])
             ->count();

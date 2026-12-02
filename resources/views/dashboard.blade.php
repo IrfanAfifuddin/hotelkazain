@@ -110,7 +110,7 @@
                     <input
                         type="search"
                         id="recentBookingsSearch"
-                        placeholder="Cari nama, nomor telepon, kamar, tipe, atau pembayaran..."
+                        placeholder="Cari nama, nomor telepon, kamar, durasi, atau pembayaran..."
                         class="min-h-11 w-full rounded-xl border border-kazain-border bg-kazain-surface pl-10 pr-4 text-sm text-kazain-text outline-none transition placeholder:text-kazain-muted/70 focus:border-kazain-primary focus:ring-4 focus:ring-kazain-primary/10"
                     >
                 </label>
@@ -138,7 +138,7 @@
                                     ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
                                     : 'border-blue-200 bg-blue-50 text-blue-700';
                             @endphp
-                            <tr data-booking-row class="transition hover:bg-[#f7f8f5]">
+                            <tr data-booking-row data-booking-type="{{ $booking->booking_type }}" class="transition hover:bg-[#f7f8f5]">
                                 <td class="whitespace-nowrap px-6 py-4 font-semibold text-kazain-text">
                                     {{ $booking->customer->customer_name ?? '-' }}
                                     <span class="block text-xs font-normal text-kazain-muted">{{ $booking->number_of_guests ?? 1 }} orang</span>
@@ -599,12 +599,22 @@
 
     function filterRecentBookings() {
         const tbody = document.getElementById('recentBookingsTableBody');
-        const query = recentBookingsSearch.value.trim().toLocaleLowerCase();
+        const query = recentBookingsSearch.value
+            .trim()
+            .toLocaleLowerCase()
+            .replace(/\b(?:kamar|nomor|no|room|bed|unit)\b\.?\s*/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
         const bookingRows = Array.from(tbody.querySelectorAll('[data-booking-row]'));
         let visibleRows = 0;
 
         bookingRows.forEach(row => {
-            const matches = row.textContent.toLocaleLowerCase().includes(query);
+            const bookingType = (row.dataset.bookingType || '').toLocaleLowerCase();
+            const rowText = `${row.textContent} ${bookingType}`.toLocaleLowerCase();
+            const matches = rowText.includes(query)
+                || (query.includes('full') && bookingType === 'full day')
+                || (query.includes('short') && bookingType.startsWith('short time'));
+
             row.classList.toggle('hidden', !matches);
             if (matches) {
                 visibleRows += 1;
@@ -1008,7 +1018,6 @@
 
             // SUKSES
             // 1. Reset form & tutup modal form
-            const bookedRoomIds = modalSelectedRoomIds;
             const bookedBookingStatus = formData.get('booking_status');
             
             // Reset form fields
@@ -1064,16 +1073,8 @@
                 insertNewBookingRow(data.booking);
             }
 
-            // 5. Remove booked rooms dari modal
-            if (bookedRoomIds.length > 0) {
-                bookedRoomIds.forEach(roomId => {
-                    const roomCard = document.querySelector(`.modal-room-card[data-room-id="${roomId}"]`);
-                    if (roomCard) {
-                        roomCard.remove();
-                        delete modalRoomPricesMap[roomId];
-                    }
-                });
-            }
+            // 5. Refresh ketersediaan kamar dari server agar status terbaru muncul tanpa reload halaman
+            refreshModalAvailability();
 
         } catch (error) {
             console.error('Error submitting booking:', error);
@@ -1095,6 +1096,7 @@
 
         const tr = document.createElement('tr');
         tr.dataset.bookingRow = '';
+        tr.dataset.bookingType = booking.booking_type || '';
         tr.className = 'transition bg-[#edf1ec] hover:bg-[#f7f8f5]';
 
         appendRecentBookingCell(tr, booking.customer_name || '-', 'whitespace-nowrap px-6 py-4 font-semibold text-kazain-text');
