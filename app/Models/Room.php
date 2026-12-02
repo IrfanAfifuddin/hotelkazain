@@ -27,6 +27,14 @@ class Room extends Model
     }
 
     /**
+     * Nomor lantai kamar: 01–06 lantai 1, 07–12 lantai 2, dan seterusnya.
+     */
+    public function getFloorNumberAttribute(): int
+    {
+        return (int) ceil((int) $this->room_number / 6);
+    }
+
+    /**
      * Get the current computed room status based on bookings and time.
      * Returns: 'Available', 'Occupied', or 'Cleaning'
      */

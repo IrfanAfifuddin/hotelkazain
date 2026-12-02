@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 
 class Booking extends Model
 {
@@ -113,6 +114,22 @@ class Booking extends Model
     public function rooms(): BelongsToMany
     {
         return $this->belongsToMany(Room::class, 'booking_rooms')->withPivot('price')->withTimestamps();
+    }
+
+    /**
+     * Seluruh kamar pada booking, termasuk kamar utama untuk data lama tanpa baris pivot.
+     *
+     * @return Collection<int, Room>
+     */
+    public function roomsIncludingPrimary(): Collection
+    {
+        $rooms = $this->relationLoaded('rooms') ? $this->rooms : $this->rooms()->get();
+
+        if ($this->room instanceof Room && ! $rooms->contains('id', $this->room->id)) {
+            $rooms = $rooms->push($this->room);
+        }
+
+        return $rooms->values();
     }
 
     public static function generateCode(): string

@@ -8,11 +8,12 @@
         $durasi = ($checkIn && $checkOut) ? round($checkIn->diffInMinutes($checkOut) / 60) . ' Jam' : '-';
     }
 
-    // Build room list
-    $roomsGrouped = $booking->rooms->groupBy('room_type');
+    // Build room list (semua kamar + lantai), termasuk kamar utama untuk data lama.
+    $rooms = $booking->roomsIncludingPrimary();
+    $roomsGrouped = $rooms->groupBy('room_type');
     $roomList = $roomsGrouped->map(function ($rooms, $type) {
         return $rooms->map(function ($room) use ($type) {
-            return $type . ' Bed No. ' . $room->room_number;
+            return $type . ' Bed No. ' . $room->room_number . ' (Lantai ' . $room->floor_number . ')';
         });
     })->flatten();
 
@@ -164,6 +165,7 @@
                             <ul style="margin:0;padding-left:20px;font-size:13px;color:{{ $mediumGray }};line-height:1.8;">
                                 <li style="margin-bottom:8px;">Saat check-in, tamu wajib menitipkan <strong>KTP asli</strong> sebagai deposit.</li>
                                 <li style="margin-bottom:8px;">KTP akan dikembalikan saat check-out.</li>
+                                <li style="margin-bottom:8px;">Check-in dimulai tepat sesuai jadwal yang dipilih. <strong>Tidak ada toleransi keterlambatan.</strong></li>
                                 <li style="margin-bottom:8px;">Pemesanan yang sudah dibayar <strong>tidak dapat dibatalkan</strong>.</li>
                                 <li>Parkir hanya tersedia untuk sepeda motor. Tidak tersedia parkir mobil.</li>
                             </ul>

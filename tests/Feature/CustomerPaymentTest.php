@@ -120,6 +120,8 @@ class CustomerPaymentTest extends TestCase
 
         $response->assertOk()
             ->assertSeeText($booking->booking_code)
+            ->assertSeeText('Lantai 2')
+            ->assertSeeText('Tidak ada toleransi keterlambatan')
             ->assertViewHas('paymentPending', false);
         $this->assertDatabaseHas('bookings', [
             'id' => $booking->id,
@@ -148,6 +150,47 @@ class CustomerPaymentTest extends TestCase
         $response->assertOk()
             ->assertDontSeeText($booking->booking_code)
             ->assertSeeText('Menunggu Pembayaran');
+    }
+
+    public function test_success_page_lists_all_rooms_with_floors_and_check_in_tolerance_note(): void
+    {
+        $booking = $this->createPendingBooking('01');
+        $extraRoom = Room::create([
+            'room_number' => '12',
+            'room_type' => 'Twin',
+            'room_status' => 'Available',
+            'price_5_hours' => 140000,
+            'price_8_hours' => 190000,
+            'full_day_price' => 330000,
+        ]);
+        $booking->rooms()->attach($extraRoom->id, ['price' => 330000]);
+        $booking->forceFill([
+            'booking_status' => 'Confirmed',
+            'payment_status' => 'Paid',
+            'payment_time' => now(),
+        ])->save();
+
+        Mail::fake();
+
+        $response = $this->get('/success?order_id='.$booking->midtrans_order_id);
+
+        $response->assertOk()
+            ->assertSeeText('No. 01')
+            ->assertSeeText('Lantai 1')
+            ->assertSeeText('No. 12')
+            ->assertSeeText('Lantai 2')
+            ->assertSeeText('Tidak ada toleransi keterlambatan');
+    }
+
+    public function test_payment_confirmation_email_shows_room_floor_and_check_in_tolerance_note(): void
+    {
+        $booking = $this->createPendingBooking('07');
+        $booking->load(['customer', 'rooms', 'room']);
+
+        $html = (new PaymentConfirmationMail($booking))->render();
+
+        $this->assertStringContainsString('Lantai 2', $html);
+        $this->assertStringContainsString('Tidak ada toleransi keterlambatan', $html);
     }
 
     public function test_payment_page_uses_private_order_reference_without_showing_booking_code(): void
@@ -214,10 +257,10 @@ class CustomerPaymentTest extends TestCase
         $response->assertServiceUnavailable();
     }
 
-    private function createPendingBooking(): Booking
+    private function createPendingBooking(string $roomNumber = '07'): Booking
     {
         $room = Room::create([
-            'room_number' => '201',
+            'room_number' => $roomNumber,
             'room_type' => 'King',
             'room_status' => 'Available',
             'price_5_hours' => 150000,

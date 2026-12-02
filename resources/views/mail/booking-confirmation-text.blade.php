@@ -7,6 +7,9 @@
     } else {
         $durasi = ($checkIn && $checkOut) ? round($checkIn->diffInMinutes($checkOut) / 60) . ' Jam' : '-';
     }
+
+    // Semua kamar pada booking ini, termasuk kamar utama untuk data lama tanpa pivot.
+    $rooms = $booking->roomsIncludingPrimary();
 @endphp
 =================================================================
 KONFIRMASI PEMESANAN — KAZAIN HOTEL
@@ -41,9 +44,9 @@ Metode Pembayaran : {{ $booking->payment_method }}
 KAMAR YANG DIPESAN
 -----------------------------------------------------------------
 
-@foreach ($booking->rooms as $room)
-• Kamar No. {{ $room->room_number }} — {{ $room->room_type }}
-  Harga: Rp {{ number_format($room->pivot->price, 0, ',', '.') }}
+@foreach ($rooms as $room)
+• Kamar No. {{ $room->room_number }} — {{ $room->room_type }} · Lantai {{ $room->floor_number }}
+  Harga: Rp {{ number_format($room->pivot->price ?? $room->full_day_price, 0, ',', '.') }}
 
 @endforeach
 -----------------------------------------------------------------
@@ -54,6 +57,8 @@ INFORMASI PENTING
 
 • Saat check-in, tamu wajib menitipkan KTP asli kepada resepsionis 
   sebagai deposit. KTP dikembalikan saat check-out.
+• Check-in dimulai tepat sesuai jadwal yang dipilih. Tidak ada 
+  toleransi keterlambatan.
 • Pemesanan yang sudah dibayar tidak dapat dibatalkan.
 • Parkir hanya tersedia untuk sepeda motor. Tidak tersedia parkir 
   untuk mobil.

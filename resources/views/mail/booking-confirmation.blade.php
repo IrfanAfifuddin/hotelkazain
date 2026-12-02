@@ -12,6 +12,9 @@
     $gold = '#8A6A3B';
     $muted = '#6B6460';
     $line = '#E8E2D8';
+
+    // Semua kamar pada booking ini, termasuk kamar utama untuk data lama tanpa pivot.
+    $rooms = $booking->roomsIncludingPrimary();
 @endphp
 <!DOCTYPE html>
 <html lang="id">
@@ -99,11 +102,11 @@
                         <td style="padding:16px 32px;">
                             <p style="margin:0 0 10px;font-size:14px;font-weight:bold;color:{{ $ink }};">Kamar yang Dipesan:</p>
                             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;border-left:3px solid {{ $gold }};">
-                                @foreach ($booking->rooms as $room)
+                                @foreach ($rooms as $room)
                                     <tr>
                                         <td style="padding:8px 0 8px 12px;">
-                                            <strong>No. {{ $room->room_number }}</strong> — {{ $room->room_type }}
-                                            <br><span style="color:{{ $muted }};">Harga: Rp {{ number_format($room->pivot->price, 0, ',', '.') }}</span>
+                                            <strong>No. {{ $room->room_number }}</strong> — {{ $room->room_type }} · Lantai {{ $room->floor_number }}
+                                            <br><span style="color:{{ $muted }};">Harga: Rp {{ number_format($room->pivot->price ?? $room->full_day_price, 0, ',', '.') }}</span>
                                         </td>
                                     </tr>
                                 @endforeach
@@ -125,6 +128,7 @@
                                     <td style="padding:18px 20px;font-size:13px;line-height:1.7;color:{{ $ink }};">
                                         <p style="margin:0 0 6px;font-weight:bold;">Informasi Penting</p>
                                         &bull; Saat check-in, tamu wajib menitipkan <strong>KTP asli</strong> kepada resepsionis sebagai deposit. KTP dikembalikan saat check-out.<br>
+                                        &bull; Check-in dimulai tepat sesuai jadwal yang dipilih. <strong>Tidak ada toleransi keterlambatan.</strong><br>
                                         &bull; Pemesanan yang sudah dibayar <strong>tidak dapat dibatalkan</strong>.<br>
                                         &bull; Parkir hanya tersedia untuk sepeda motor. Tidak tersedia parkir untuk mobil.
                                     </td>

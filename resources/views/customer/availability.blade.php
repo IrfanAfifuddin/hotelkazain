@@ -151,7 +151,36 @@
                 <div class="p-6">
                     <p class="text-xs font-semibold tracking-[0.2em] text-gold uppercase">Pilih Jam Check-in · <span id="timeDateLabel">-</span></p>
 
-                    <div id="hourGrid" class="mt-3 space-y-4"></div>
+                    {{-- Pemilih jam bebas (jam & menit) untuk Short Time --}}
+                    <div id="timePicker" class="mt-4">
+                        {{-- Preview jam besar --}}
+                        <div class="flex items-baseline justify-center gap-1 py-6 bg-gradient-to-br from-sand to-[#FCFAF7] rounded-2xl border border-black/5">
+                            <span id="previewHour" class="font-display text-5xl font-semibold text-gray-900 tabular-nums">--</span>
+                            <span class="text-4xl text-gray-400 -translate-y-1">:</span>
+                            <span id="previewMinute" class="font-display text-5xl font-semibold text-gray-900 tabular-nums">--</span>
+                            <span class="ml-2 text-sm font-medium text-gray-500">WIB</span>
+                        </div>
+
+                        {{-- Dua roda putar: jam & menit --}}
+                        <div class="mt-4 grid grid-cols-2 gap-4">
+                            <div>
+                                <p class="mb-2 text-center text-xs font-semibold tracking-[0.2em] text-gold uppercase">Jam</p>
+                                <div class="relative">
+                                    <div class="pointer-events-none absolute inset-x-2 top-1/2 h-12 -translate-y-1/2 rounded-xl border-y-2 border-gold/40 bg-gold/5 z-10"></div>
+                                    <div id="hourWheel" class="kz-wheel relative h-48 overflow-y-scroll snap-y snap-mandatory rounded-2xl border border-gray-200 bg-white"></div>
+                                </div>
+                            </div>
+                            <div>
+                                <p class="mb-2 text-center text-xs font-semibold tracking-[0.2em] text-gold uppercase">Menit</p>
+                                <div class="relative">
+                                    <div class="pointer-events-none absolute inset-x-2 top-1/2 h-12 -translate-y-1/2 rounded-xl border-y-2 border-gold/40 bg-gold/5 z-10"></div>
+                                    <div id="minuteWheel" class="kz-wheel relative h-48 overflow-y-scroll snap-y snap-mandatory rounded-2xl border border-gray-200 bg-white"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <p id="timeError" class="hidden mt-3 text-center text-sm text-red-600"></p>
+                    </div>
 
                     <div id="fullDayTimeInfo" class="hidden">
                         <p class="mt-3 text-gray-600">
@@ -166,12 +195,6 @@
                             <button type="button" id="nightsPlus" class="w-12 h-12 bg-white border border-gray-300 rounded-full text-xl text-gray-700 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed" aria-label="Tambah malam">+</button>
                             <span class="text-gray-600">malam</span>
                         </div>
-                    </div>
-
-                    <div id="hourLegend" class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-gray-500">
-                        <span class="flex items-center gap-1.5"><span class="w-4 h-4 rounded border border-gray-300 bg-white"></span>Tersedia</span>
-                        <span class="flex items-center gap-1.5"><span class="w-4 h-4 rounded border border-gray-200 bg-gray-100"></span>Penuh</span>
-                        <span class="flex items-center gap-1.5"><span class="w-4 h-4 rounded bg-gray-900"></span>Dipilih</span>
                     </div>
 
                     <div id="timeSummary" class="hidden mt-4 flex items-center gap-3 px-4 py-3 bg-sand rounded-xl text-gray-700">
@@ -246,6 +269,26 @@
             animation: kz-shimmer 1.2s linear infinite;
         }
 
+        /* Roda pemilih jam: scrollbar disembunyikan, item pertama & terakhir diberi ruang
+           supaya bisa pas di tengah pita penanda */
+        .kz-wheel { scrollbar-width: none; -ms-overflow-style: none; }
+        .kz-wheel::-webkit-scrollbar { display: none; }
+        .kz-wheel-pad { height: 72px; }
+        .kz-wheel-item {
+            height: 48px;
+            scroll-snap-align: center;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-variant-numeric: tabular-nums;
+            cursor: pointer;
+            transition: color .15s, transform .15s, opacity .15s;
+            color: #9CA3AF;
+            font-size: 1.125rem;
+        }
+        .kz-wheel-item[aria-selected="true"] { color: #111827; font-weight: 700; font-size: 1.5rem; }
+        .kz-wheel-item[data-disabled="true"] { color: #E5E7EB; cursor: not-allowed; text-decoration: line-through; }
+
         @media (prefers-reduced-motion: reduce) {
             .kz-pulse, .kz-skeleton { animation: none; }
         }
@@ -273,8 +316,11 @@
             const pad = (n) => String(n).padStart(2, '0');
             const dateKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-            const now = new Date();
-            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            // Waktu "sekarang" diambil segar tiap pemanggilan supaya validasi akurat walau halaman dibuka lama
+            const currentTime = () => new Date();
+            const startupNow = currentTime();
+            const today = new Date(startupNow.getFullYear(), startupNow.getMonth(), startupNow.getDate());
+            const DEFAULT_LEAD_MINUTES = 10;
 
             const totalOf = (type) => ROOM_TYPES.find((r) => r.type === type).total_rooms;
 
@@ -297,10 +343,13 @@
                 return { status: 'unknown', remaining: {} };
             }
 
-            function isHourAvailable(date, hour, duration) {
+            function isTimeAvailable(date, hour, minute) {
                 const sameDay = dateKey(date) === dateKey(today);
-                if (sameDay && hour <= now.getHours()) return false;
-                return true;
+                if (!sameDay) return true;
+                const picked = hour * 60 + minute;
+                const current = currentTime();
+                const nowMin = current.getHours() * 60 + current.getMinutes();
+                return picked > nowMin;
             }
 
             // =====================================================
@@ -314,6 +363,8 @@
                 duration: 5,
                 nights: 1, // jumlah malam untuk Full Day (backend menerima 1–30 malam)
                 hour: null,
+                minute: 0,
+                timeNotice: null,
                 guests: 1,
                 quantities: Object.fromEntries(ROOM_TYPES.map((r) => [r.type, 0])),
                 availability: @json($availability),
@@ -343,8 +394,12 @@
                 totalRemaining: $('totalRemaining'),
                 durationSection: $('durationSection'),
                 timeDateLabel: $('timeDateLabel'),
-                hourGrid: $('hourGrid'),
-                hourLegend: $('hourLegend'),
+                timePicker: $('timePicker'),
+                hourWheel: $('hourWheel'),
+                minuteWheel: $('minuteWheel'),
+                previewHour: $('previewHour'),
+                previewMinute: $('previewMinute'),
+                timeError: $('timeError'),
                 fullDayTimeInfo: $('fullDayTimeInfo'),
                 nightsMinus: $('nightsMinus'),
                 nightsPlus: $('nightsPlus'),
@@ -373,12 +428,14 @@
             const MAX_NIGHTS = 30;
             const durationHours = () => (state.bookingType === 'full' ? 24 * state.nights : state.duration);
             const checkInHour = () => (state.bookingType === 'full' ? 14 : state.hour);
+            const checkInMinute = () => (state.bookingType === 'full' ? 0 : state.minute);
+            const checkInTimeValue = () => `${pad(checkInHour())}:${pad(checkInMinute())}`;
 
             function getCheckOut() {
                 const hour = checkInHour();
                 if (!state.selectedDate || hour === null) return null;
                 const start = new Date(state.selectedDate);
-                start.setHours(hour, 0, 0, 0);
+                start.setHours(hour, checkInMinute(), 0, 0);
                 const end = new Date(start);
                 if (state.bookingType === 'full') {
                     end.setDate(end.getDate() + state.nights);
@@ -521,8 +578,7 @@
             function renderTimePanel() {
                 const isFull = state.bookingType === 'full';
                 el.durationSection.classList.toggle('hidden', isFull);
-                el.hourGrid.classList.toggle('hidden', isFull);
-                el.hourLegend.classList.toggle('hidden', isFull);
+                el.timePicker.classList.toggle('hidden', isFull);
                 el.fullDayTimeInfo.classList.toggle('hidden', !isFull);
                 el.nightsCount.textContent = state.nights;
                 el.nightsMinus.disabled = state.nights <= 1;
@@ -535,44 +591,67 @@
                 });
 
                 if (!isFull && state.selectedDate) {
-                    // Jam dikelompokkan supaya lebih mudah dipilih
-                    const groups = [
-                        { name: 'Pagi', from: 5, to: 10 },
-                        { name: 'Siang', from: 11, to: 14 },
-                        { name: 'Sore', from: 15, to: 17 },
-                        { name: 'Malam', from: 18, to: 23 },
-                        { name: 'Dini Hari', from: 0, to: 4 },
-                    ];
-                    let html = '';
-                    groups.forEach((group) => {
-                        const hours = [];
-                        for (let h = group.from; h <= group.to; h++) hours.push(h);
-                        // Kelompok yang semua jamnya sudah lewat tidak ditampilkan
-                        if (!hours.some((h) => isHourAvailable(state.selectedDate, h, state.duration))) return;
-
-                        html += `<div>
-                                    <p class="mb-2 text-xs font-medium text-gray-500">${group.name} <span class="text-gray-400">· ${pad(group.from)}:00–${pad(group.to)}:59</span></p>
-                                    <div class="grid grid-cols-4 sm:grid-cols-6 gap-2">`;
-                        hours.forEach((h) => {
-                            const available = isHourAvailable(state.selectedDate, h, state.duration);
-                            const selected = state.hour === h;
-                            const label = `${pad(h)}:00`;
-                            if (!available) {
-                                html += `<button type="button" disabled class="py-2.5 rounded-full border border-gray-100 bg-gray-50 text-gray-300 line-through cursor-not-allowed">${label}</button>`;
-                            } else {
-                                html += `<button type="button" data-hour="${h}" class="py-2.5 rounded-full border transition ${selected ? 'bg-gray-900 border-gray-900 text-white' : 'bg-white border-gray-200 text-gray-800 hover:bg-gray-50'}">${label}</button>`;
-                            }
-                        });
-                        html += '</div></div>';
-                    });
-                    el.hourGrid.innerHTML = html;
+                    renderTimeWheel();
                 }
+                el.timeError.textContent = state.timeNotice || '';
+                el.timeError.classList.toggle('hidden', isFull || !state.timeNotice);
 
                 const times = getCheckOut();
                 el.timeSummary.classList.toggle('hidden', !times);
                 if (times) {
                     el.checkInLabel.textContent = timeText(times.start);
                     el.checkOutLabel.textContent = timeText(times.end, times.start);
+                }
+            }
+
+            // Tinggi satu baris roda; dipakai untuk menerjemahkan posisi gulir ke nilai jam/menit
+            const WHEEL_ITEM_HEIGHT = 48;
+            const wheelSyncing = { hour: false, minute: false };
+
+            /** Roda jam hanya menampilkan jam yang masih memiliki menit valid pada tanggal terpilih. */
+            function isHourSelectable(hour) {
+                return state.selectedDate ? isTimeAvailable(state.selectedDate, hour, 59) : true;
+            }
+
+            function isMinuteSelectable(minute) {
+                return state.selectedDate && state.hour !== null
+                    ? isTimeAvailable(state.selectedDate, state.hour, minute)
+                    : true;
+            }
+
+            function wheelItemsHtml(values, selectedValue, isSelectable) {
+                const items = values.map((value) => {
+                    const disabled = !isSelectable(value);
+                    const selected = value === selectedValue;
+
+                    return `<div class="kz-wheel-item" role="option" data-value="${value}" data-disabled="${disabled}" aria-selected="${selected}">${pad(value)}</div>`;
+                }).join('');
+
+                return `<div class="kz-wheel-pad"></div>${items}<div class="kz-wheel-pad"></div>`;
+            }
+
+            function scrollWheelTo(wheel, index, key) {
+                const top = index * WHEEL_ITEM_HEIGHT;
+                if (Math.abs(wheel.scrollTop - top) < 2) return;
+                wheelSyncing[key] = true;
+                wheel.scrollTo({ top, behavior: 'instant' });
+                // Lepaskan kunci setelah gulir selesai supaya listener scroll tidak menimpa nilai
+                window.setTimeout(() => { wheelSyncing[key] = false; }, 100);
+            }
+
+            function renderTimeWheel() {
+                const hours = Array.from({ length: 24 }, (_, i) => i);
+                const minutes = Array.from({ length: 60 }, (_, i) => i);
+
+                el.hourWheel.innerHTML = wheelItemsHtml(hours, state.hour, isHourSelectable);
+                el.minuteWheel.innerHTML = wheelItemsHtml(minutes, state.minute, isMinuteSelectable);
+
+                el.previewHour.textContent = state.hour === null ? '--' : pad(state.hour);
+                el.previewMinute.textContent = state.hour === null ? '--' : pad(state.minute);
+
+                if (state.hour !== null) {
+                    scrollWheelTo(el.hourWheel, state.hour, 'hour');
+                    scrollWheelTo(el.minuteWheel, state.minute, 'minute');
                 }
             }
 
@@ -703,6 +782,7 @@
                 if (state.loading) return 'Memeriksa ketersediaan kamar...';
                 if (!state.selectedDate) return 'Pilih tanggal terlebih dahulu.';
                 if (state.bookingType === 'short' && state.hour === null) return 'Pilih jam check-in.';
+                if (state.bookingType === 'short' && !isTimeAvailable(state.selectedDate, state.hour, state.minute)) return 'Jam check-in sudah lewat. Pilih waktu lain.';
                 const totalQuantity = Object.values(state.quantities).reduce((sum, q) => sum + q, 0);
                 if (totalQuantity === 0) return 'Pilih minimal satu kamar.';
                 if (state.availabilityError) return state.availabilityError;
@@ -767,10 +847,27 @@
             // =====================================================
             // AKSI
             // =====================================================
+            // Isi jam check-in default realtime untuk Short Time (Full Day tetap fixed 14:00).
+            // Hari ini: sekarang + 10 menit sebagai jeda. Tanggal lain: sesuai jam sekarang.
+            function setDefaultTime() {
+                if (state.bookingType !== 'short' || !state.selectedDate) return;
+                const isToday = dateKey(state.selectedDate) === dateKey(today);
+                const base = isToday
+                    ? new Date(currentTime().getTime() + DEFAULT_LEAD_MINUTES * 60000)
+                    : currentTime();
+                // Jeda 10 menit melewati tengah malam: tidak ada jam tersisa hari ini, biarkan kosong
+                if (isToday && dateKey(base) !== dateKey(state.selectedDate)) return;
+                state.hour = base.getHours();
+                state.minute = base.getMinutes();
+            }
+
             function selectDate(date) {
                 state.selectedDate = date;
                 state.hour = null;
+                state.minute = 0;
+                state.timeNotice = null;
                 ROOM_TYPES.forEach((room) => { state.quantities[room.type] = 0; });
+                setDefaultTime();
                 refreshAvailability();
             }
 
@@ -784,7 +881,7 @@
                     duration_hours: state.bookingType === 'full' ? '24' : String(state.duration),
                 });
                 const hour = state.bookingType === 'full' ? 14 : state.hour;
-                if (hour !== null) params.set('check_in_time', `${pad(hour)}:00`);
+                if (hour !== null) params.set('check_in_time', checkInTimeValue());
 
                 state.availabilityError = null;
                 state.loading = true;
@@ -855,7 +952,10 @@
                 card.addEventListener('click', () => {
                     state.bookingType = card.dataset.bookingType;
                     state.hour = null;
+                    state.minute = 0;
+                    state.timeNotice = null;
                     ROOM_TYPES.forEach((room) => { state.quantities[room.type] = 0; });
+                    setDefaultTime();
                     refreshAvailability();
                     render();
                 });
@@ -877,20 +977,95 @@
                 btn.addEventListener('click', () => {
                     state.duration = Number(btn.dataset.duration);
                     state.hour = null;
+                    state.minute = 0;
+                    state.timeNotice = null;
                     ROOM_TYPES.forEach((room) => { state.quantities[room.type] = 0; });
+                    setDefaultTime();
                     refreshAvailability();
                     render();
                 });
             });
 
-            el.hourGrid.addEventListener('click', (e) => {
-                const btn = e.target.closest('[data-hour]');
-                if (!btn) return;
-                state.hour = Number(btn.dataset.hour);
+            function firstSelectableMinute(hour) {
+                for (let m = 0; m < 60; m++) {
+                    if (isTimeAvailable(state.selectedDate, hour, m)) return m;
+                }
+                return state.minute;
+            }
+
+            function showTimeNotice(message) {
+                state.timeNotice = message;
+                render();
+            }
+
+            function applyCheckIn(hour, minute, { guide = false } = {}) {
+                // Waktu sama dengan yang sudah dipilih: jangan reset kamar & jangan cek ulang
+                if (state.hour === hour && state.minute === minute) {
+                    if (state.timeNotice) showTimeNotice(null);
+                    return;
+                }
+                state.hour = hour;
+                state.minute = minute;
+                state.timeNotice = null;
                 ROOM_TYPES.forEach((room) => { state.quantities[room.type] = 0; });
                 refreshAvailability();
                 render();
-                guideTo(el.roomsHeading);
+                if (guide) guideTo(el.roomsHeading);
+            }
+
+            function chooseHour(hour, options) {
+                if (!state.selectedDate) return;
+                if (!isHourSelectable(hour)) {
+                    showTimeNotice('Jam tersebut sudah lewat. Pilih waktu lain.');
+                    return;
+                }
+                const minute = isTimeAvailable(state.selectedDate, hour, state.minute)
+                    ? state.minute
+                    : firstSelectableMinute(hour);
+                applyCheckIn(hour, minute, options);
+            }
+
+            function chooseMinute(minute, options) {
+                // Jam belum dipilih: simpan menit saja, ketersediaan baru dicek setelah jam dipilih
+                if (state.hour === null) {
+                    state.minute = minute;
+                    state.timeNotice = null;
+                    render();
+                    return;
+                }
+                if (!isMinuteSelectable(minute)) {
+                    showTimeNotice('Menit tersebut sudah lewat. Pilih waktu lain.');
+                    return;
+                }
+                applyCheckIn(state.hour, minute, options);
+            }
+
+            // Roda jam & menit: nilai diambil dari posisi gulir setelah gulir berhenti
+            const wheelTimers = { hour: null, minute: null };
+            function onWheelScroll(key) {
+                if (wheelSyncing[key]) return;
+                clearTimeout(wheelTimers[key]);
+                wheelTimers[key] = window.setTimeout(() => {
+                    const wheel = key === 'hour' ? el.hourWheel : el.minuteWheel;
+                    const maxValue = key === 'hour' ? 23 : 59;
+                    const value = Math.min(maxValue, Math.max(0, Math.round(wheel.scrollTop / WHEEL_ITEM_HEIGHT)));
+                    if (key === 'hour') chooseHour(value);
+                    else chooseMinute(value);
+                }, 150);
+            }
+            el.hourWheel.addEventListener('scroll', () => onWheelScroll('hour'));
+            el.minuteWheel.addEventListener('scroll', () => onWheelScroll('minute'));
+
+            el.timePicker.addEventListener('click', (e) => {
+                const item = e.target.closest('.kz-wheel-item');
+                if (!item) return;
+                if (item.dataset.disabled === 'true') {
+                    showTimeNotice('Waktu tersebut sudah lewat. Pilih waktu lain.');
+                    return;
+                }
+                const value = Number(item.dataset.value);
+                if (item.parentElement.id === 'hourWheel') chooseHour(value, { guide: true });
+                else chooseMinute(value, { guide: true });
             });
 
             el.guestMinus.addEventListener('click', () => { state.guests = Math.max(1, state.guests - 1); render(); });
@@ -938,7 +1113,7 @@
 
                 const params = new URLSearchParams();
                 params.set('check_in_date', dateKey(state.selectedDate));
-                params.set('check_in_time', `${pad(checkInHour())}:00`);
+                params.set('check_in_time', checkInTimeValue());
                 params.set('booking_type', state.bookingType === 'full' ? 'Full Day' : `Short Time ${state.duration} Jam`);
                 params.set('duration_hours', String(durationHours()));
                 params.set('guests', String(state.guests));
@@ -974,9 +1149,10 @@
                         state.nights = Math.min(MAX_NIGHTS, Math.max(1, Math.round((parseInt(prevParam('durasi_jam', 'duration_hours') || '24', 10)) / 24)));
                     }
                     state.guests = Math.max(1, parseInt(prev.get('guests') || '1', 10));
-                    const hour = parseInt((prevParam('jam_checkin', 'check_in_time') || '').split(':')[0], 10);
-                    if (state.bookingType === 'short' && !isNaN(hour) && isHourAvailable(d, hour, state.duration)) {
-                        state.hour = hour;
+                    const [prevHour, prevMinute] = (prevParam('jam_checkin', 'check_in_time') || '').split(':').map((v) => parseInt(v, 10));
+                    if (state.bookingType === 'short' && !isNaN(prevHour) && isTimeAvailable(d, prevHour, prevMinute || 0)) {
+                        state.hour = prevHour;
+                        state.minute = isNaN(prevMinute) ? 0 : prevMinute;
                     }
                     state.selectedDate = d;
                     

@@ -135,13 +135,14 @@
                     </div>
                 </div>
                 <div class="overflow-x-auto" tabindex="0" aria-label="Geser tabel transaksi secara horizontal">
-                    <table class="w-full min-w-[1120px] text-left text-sm">
+                    <table class="w-full min-w-[1260px] text-left text-sm">
                         <thead class="bg-[#f7f8f5]">
                             <tr>
                                 <th scope="col" class="px-6 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-kazain-muted">No.</th>
                                 <th scope="col" class="px-6 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-kazain-muted">Kode booking</th>
                                 <th scope="col" class="px-6 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-kazain-muted">No kamar</th>
                                 <th scope="col" class="px-6 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-kazain-muted">Nama customer</th>
+                                <th scope="col" class="px-6 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-kazain-muted">No. Telp</th>
                                 <th scope="col" class="px-6 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-kazain-muted">Tipe kamar</th>
                                 <th scope="col" class="px-6 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-kazain-muted">Durasi</th>
                                 <th scope="col" class="px-6 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-kazain-muted">Metode pembayaran</th>
@@ -169,6 +170,7 @@
                                         <span class="inline-flex min-w-8 justify-center rounded-full bg-[#f0f1f4] px-2 py-1 text-xs font-semibold text-kazain-text">{{ $booking->room->room_number ?? '-' }}</span>
                                     </td>
                                     <td class="whitespace-nowrap px-6 py-4 text-kazain-text">{{ $booking->customer->customer_name ?? '-' }}</td>
+                                    <td class="whitespace-nowrap px-6 py-4 text-kazain-muted">{{ $booking->customer->phone_number ?? '-' }}</td>
                                     <td class="whitespace-nowrap px-6 py-4 text-kazain-muted">{{ $booking->room->room_type ?? '-' }}</td>
                                     <td class="whitespace-nowrap px-6 py-4 text-kazain-text">{{ $duration }}</td>
                                     <td class="whitespace-nowrap px-6 py-4">
@@ -179,7 +181,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="9" class="px-6 py-14 text-center">
+                                    <td colspan="10" class="px-6 py-14 text-center">
                                         <span class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#edf1ec] text-kazain-primary">
                                             <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24" aria-hidden="true">
                                                 <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 6.75h7.5m-7.5 3.75h7.5m-7.5 3.75h4.5M5.25 3.75h13.5A2.25 2.25 0 0 1 21 6v12a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 18V6a2.25 2.25 0 0 1 2.25-2.25Z" />

@@ -12,6 +12,9 @@
     } else {
         $durasi = ($checkIn && $checkOut) ? round($checkIn->diffInMinutes($checkOut) / 60) . ' Jam' : '-';
     }
+
+    // Semua kamar pada booking ini, termasuk kamar utama untuk data lama tanpa pivot.
+    $rooms = $booking->roomsIncludingPrimary();
 @endphp
 
 @section('title', $paymentPending ? 'Menunggu Pembayaran' : 'Status Pemesanan')
@@ -45,7 +48,25 @@
                     @foreach ([
                         'Nama Pemesan' => $booking->customer->customer_name,
                         'Email' => $booking->customer->email,
-                        'Kamar' => $booking->room->room_type . ' Bed · No. ' . $booking->room->room_number,
+                    ] as $label => $value)
+                        <div class="grid grid-cols-[110px_1fr] sm:grid-cols-[130px_1fr] gap-4 px-6 py-3.5">
+                            <dt class="text-gray-400">{{ $label }}</dt>
+                            <dd class="text-gray-900 break-words">{{ $value }}</dd>
+                        </div>
+                    @endforeach
+
+                    <div class="grid grid-cols-[110px_1fr] sm:grid-cols-[130px_1fr] gap-4 px-6 py-3.5">
+                        <dt class="text-gray-400">Kamar</dt>
+                        <dd class="space-y-1 text-gray-900 break-words">
+                            @forelse ($rooms as $room)
+                                <span class="block">{{ $room->room_type }} Bed · No. {{ $room->room_number }} · Lantai {{ $room->floor_number }}</span>
+                            @empty
+                                <span class="block">-</span>
+                            @endforelse
+                        </dd>
+                    </div>
+
+                    @foreach ([
                         'Check-in' => $checkIn ? $checkIn->translatedFormat('l, d F Y, H:i') . ' WIB' : '-',
                         'Check-out' => $checkOut ? $checkOut->translatedFormat('l, d F Y, H:i') . ' WIB' : '-',
                         'Durasi' => $durasi,
@@ -67,6 +88,11 @@
             </section>
 
             <div class="mt-5 flex items-start gap-3 px-4 py-3 bg-sand rounded-2xl text-sm text-gray-700">
+                <svg class="w-5 h-5 shrink-0 text-gold" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></svg>
+                <p><strong class="text-gray-900">Check-in dimulai tepat sesuai waktu yang Anda pilih.</strong> Tidak ada toleransi keterlambatan.</p>
+            </div>
+
+            <div class="mt-3 flex items-start gap-3 px-4 py-3 bg-sand rounded-2xl text-sm text-gray-700">
                 <svg class="w-5 h-5 shrink-0 text-gold" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect width="20" height="16" x="2" y="4" rx="2" /><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" /></svg>
                 <p>Kode booking juga telah dikirim ke email Anda <strong class="text-gray-900">{{ $booking->customer->email }}</strong>. Mohon periksa folder spam jika tidak menemukan emailnya.</p>
             </div>

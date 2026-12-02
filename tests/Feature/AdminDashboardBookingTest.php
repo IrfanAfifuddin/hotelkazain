@@ -92,11 +92,11 @@ class AdminDashboardBookingTest extends TestCase
             'Data Customer',
             'Tipe dan Durasi',
             'Tipe durasi pemesanan',
-            'Pilih Kamar',
-            'Pilih satu atau lebih kamar yang tersedia',
             'Jadwal Check-in & Check-out',
             'Waktu check-in',
             'Waktu check-out (otomatis)',
+            'Pilih Kamar',
+            'Pilih satu atau lebih kamar yang tersedia',
             'Pembayaran',
         ], false);
         // Multi-room checkbox UI - check room 101 is available

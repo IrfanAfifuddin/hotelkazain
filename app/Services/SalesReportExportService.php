@@ -94,14 +94,15 @@ class SalesReportExportService
         $sheetData .= '<c r="A8" s="4" t="inlineStr"><is><t>No</t></is></c>';
         $sheetData .= '<c r="B8" s="4" t="inlineStr"><is><t>Booking Code</t></is></c>';
         $sheetData .= '<c r="C8" s="4" t="inlineStr"><is><t>Nama Customer</t></is></c>';
-        $sheetData .= '<c r="D8" s="4" t="inlineStr"><is><t>Kamar</t></is></c>';
-        $sheetData .= '<c r="E8" s="4" t="inlineStr"><is><t>Metode Bayar</t></is></c>';
-        $sheetData .= '<c r="F8" s="4" t="inlineStr"><is><t>Waktu Transaksi</t></is></c>';
-        $sheetData .= '<c r="G8" s="4" t="inlineStr"><is><t>Nominal</t></is></c>';
+        $sheetData .= '<c r="D8" s="4" t="inlineStr"><is><t>No. Telp</t></is></c>';
+        $sheetData .= '<c r="E8" s="4" t="inlineStr"><is><t>Kamar</t></is></c>';
+        $sheetData .= '<c r="F8" s="4" t="inlineStr"><is><t>Metode Bayar</t></is></c>';
+        $sheetData .= '<c r="G8" s="4" t="inlineStr"><is><t>Waktu Transaksi</t></is></c>';
+        $sheetData .= '<c r="H8" s="4" t="inlineStr"><is><t>Nominal</t></is></c>';
         $sheetData .= '</row>';
 
         $mergeCells = [
-            '<mergeCell ref="A1:G1"/>',
+            '<mergeCell ref="A1:H1"/>',
         ];
 
         if ($hasData) {
@@ -110,6 +111,7 @@ class SalesReportExportService
                 $no = $index + 1;
                 $code = $booking->booking_code ?? '-';
                 $customer = $booking->customer->customer_name ?? '-';
+                $phone = $booking->customer->phone_number ?? '-';
                 $room = 'Kamar '.($booking->room->room_number ?? '-');
                 $method = $booking->payment_method ?? 'Cash';
 
@@ -121,10 +123,11 @@ class SalesReportExportService
                 $sheetData .= '<c r="A'.$rowNum.'" s="6" t="inlineStr"><is><t>'.$no.'</t></is></c>';
                 $sheetData .= '<c r="B'.$rowNum.'" s="6" t="inlineStr"><is><t>'.$this->escape($code).'</t></is></c>';
                 $sheetData .= '<c r="C'.$rowNum.'" s="5" t="inlineStr"><is><t>'.$this->escape($customer).'</t></is></c>';
-                $sheetData .= '<c r="D'.$rowNum.'" s="6" t="inlineStr"><is><t>'.$this->escape($room).'</t></is></c>';
-                $sheetData .= '<c r="E'.$rowNum.'" s="6" t="inlineStr"><is><t>'.$this->escape($method).'</t></is></c>';
-                $sheetData .= '<c r="F'.$rowNum.'" s="6" t="inlineStr"><is><t>'.$this->escape($time).'</t></is></c>';
-                $sheetData .= '<c r="G'.$rowNum.'" s="7"><v>'.$nominal.'</v></c>';
+                $sheetData .= '<c r="D'.$rowNum.'" s="6" t="inlineStr"><is><t>'.$this->escape($phone).'</t></is></c>';
+                $sheetData .= '<c r="E'.$rowNum.'" s="6" t="inlineStr"><is><t>'.$this->escape($room).'</t></is></c>';
+                $sheetData .= '<c r="F'.$rowNum.'" s="6" t="inlineStr"><is><t>'.$this->escape($method).'</t></is></c>';
+                $sheetData .= '<c r="G'.$rowNum.'" s="6" t="inlineStr"><is><t>'.$this->escape($time).'</t></is></c>';
+                $sheetData .= '<c r="H'.$rowNum.'" s="7"><v>'.$nominal.'</v></c>';
                 $sheetData .= '</row>';
 
                 $rowNum++;
@@ -140,10 +143,11 @@ class SalesReportExportService
             $sheetData .= '<c r="D'.$totalRow.'" s="8"/>';
             $sheetData .= '<c r="E'.$totalRow.'" s="8"/>';
             $sheetData .= '<c r="F'.$totalRow.'" s="8"/>';
-            $sheetData .= '<c r="G'.$totalRow.'" s="9"><f>SUM(G9:G'.$dataEndRow.')</f><v>'.$totalRevenue.'</v></c>';
+            $sheetData .= '<c r="G'.$totalRow.'" s="8"/>';
+            $sheetData .= '<c r="H'.$totalRow.'" s="9"><f>SUM(H9:H'.$dataEndRow.')</f><v>'.$totalRevenue.'</v></c>';
             $sheetData .= '</row>';
 
-            $mergeCells[] = '<mergeCell ref="A'.$totalRow.':F'.$totalRow.'"/>';
+            $mergeCells[] = '<mergeCell ref="A'.$totalRow.':G'.$totalRow.'"/>';
             $maxRow = $totalRow;
         } else {
             // Empty data row
@@ -155,6 +159,7 @@ class SalesReportExportService
             $sheetData .= '<c r="E9" s="5"/>';
             $sheetData .= '<c r="F9" s="5"/>';
             $sheetData .= '<c r="G9" s="5"/>';
+            $sheetData .= '<c r="H9" s="5"/>';
             $sheetData .= '</row>';
 
             // Total row = 0
@@ -165,11 +170,12 @@ class SalesReportExportService
             $sheetData .= '<c r="D10" s="8"/>';
             $sheetData .= '<c r="E10" s="8"/>';
             $sheetData .= '<c r="F10" s="8"/>';
-            $sheetData .= '<c r="G10" s="9"><v>0</v></c>';
+            $sheetData .= '<c r="G10" s="8"/>';
+            $sheetData .= '<c r="H10" s="9"><v>0</v></c>';
             $sheetData .= '</row>';
 
-            $mergeCells[] = '<mergeCell ref="A9:G9"/>';
-            $mergeCells[] = '<mergeCell ref="A10:F10"/>';
+            $mergeCells[] = '<mergeCell ref="A9:H9"/>';
+            $mergeCells[] = '<mergeCell ref="A10:G10"/>';
             $maxRow = 10;
         }
 
@@ -177,7 +183,7 @@ class SalesReportExportService
 
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'.
             '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'.
-            '<dimension ref="A1:G'.$maxRow.'"/>'.
+            '<dimension ref="A1:H'.$maxRow.'"/>'.
             '<sheetViews>'.
             '<sheetView tabSelected="1" workbookViewId="0" showGridLines="1"/>'.
             '</sheetViews>'.
@@ -186,10 +192,11 @@ class SalesReportExportService
             '<col min="1" max="1" width="7" customWidth="1"/>'.
             '<col min="2" max="2" width="18" customWidth="1"/>'.
             '<col min="3" max="3" width="28" customWidth="1"/>'.
-            '<col min="4" max="4" width="14" customWidth="1"/>'.
-            '<col min="5" max="5" width="18" customWidth="1"/>'.
-            '<col min="6" max="6" width="22" customWidth="1"/>'.
+            '<col min="4" max="4" width="18" customWidth="1"/>'.
+            '<col min="5" max="5" width="14" customWidth="1"/>'.
+            '<col min="6" max="6" width="18" customWidth="1"/>'.
             '<col min="7" max="7" width="22" customWidth="1"/>'.
+            '<col min="8" max="8" width="22" customWidth="1"/>'.
             '</cols>'.
             '<sheetData>'.
             $sheetData.

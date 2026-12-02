@@ -336,36 +336,7 @@
                         </div>
                     </div>
 
-                    {{-- Section 3: Kamar --}}
-                    <div>
-                        <h4 class="mb-3 flex items-center gap-1.5 border-b border-kazain-border pb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-kazain-muted">
-                            <svg class="h-4 w-4 text-kazain-primary" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 21h19.5m-18-18v18m10.5-18v18m6-13.5V21M6.75 6.75h.75m-.75 3h.75m-.75 3h.75m3-6h.75m-.75 3h.75m-.75 3h.75M6.75 21v-3.375c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21M3 3h12m-.75 4.5H21m-3.75 0h.008v.008h-.008V7.5Z" />
-                            </svg>
-                            <span>Pilih Kamar</span>
-                        </h4>
-                        <p class="mb-3 text-xs text-kazain-muted">Pilih satu atau lebih kamar yang tersedia.</p>
-                        <div id="modal-rooms-container" class="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                            @forelse($availableRooms as $room)
-                                <label class="modal-room-card relative cursor-pointer rounded-xl border-2 border-kazain-border bg-kazain-surface p-3 transition hover:border-kazain-primary/40 hover:bg-gray-50" data-room-id="{{ $room->id }}" data-room-number="{{ $room->room_number }}" data-room-type="{{ $room->room_type }}" data-price-5="{{ $room->price_5_hours }}" data-price-8="{{ $room->price_8_hours }}" data-price-full="{{ $room->full_day_price }}" data-status="{{ $room->computed_status ?? $room->room_status }}">
-                                    <input type="checkbox" name="room_ids[]" value="{{ $room->id }}" class="modal-room-checkbox sr-only" onchange="updateModalRoomSelection()">
-                                    <div class="flex items-center justify-between mb-1">
-                                        <span class="text-xs font-semibold text-kazain-text">No. {{ $room->room_number }}</span>
-                                        <div class="h-4 w-4 rounded border-2 border-kazain-border bg-white transition-colors modal-room-check">
-                                            <svg class="hidden h-3 w-3 text-white mx-auto mt-0.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"></path></svg>
-                                        </div>
-                                    </div>
-                                    <p class="text-xs text-kazain-muted">{{ $room->room_type }} Bed</p>
-                                    <p class="text-xs mt-1 modal-room-status-text @if(($room->computed_status ?? $room->room_status) == 'Available') text-emerald-600 @elseif(($room->computed_status ?? $room->room_status) == 'Cleaning') text-amber-600 @else text-red-600 @endif">{{ $room->computed_status ?? $room->room_status }}</p>
-                                </label>
-                            @empty
-                                <p class="col-span-full text-xs text-kazain-muted text-center py-4">Tidak ada kamar yang tersedia saat ini</p>
-                            @endforelse
-                        </div>
-                        <p id="modal-selected-rooms-summary" class="mt-3 text-xs text-kazain-muted"></p>
-                    </div>
-
-                    {{-- Section 4: Jadwal --}}
+                    {{-- Section 3: Jadwal --}}
                     <div>
                         <h4 class="mb-3 flex items-center gap-1.5 border-b border-kazain-border pb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-kazain-muted">
                             <svg class="h-4 w-4 text-kazain-primary" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
@@ -403,6 +374,35 @@
                                 </div>
                             </div>
                         </div>
+                    </div>
+
+                    {{-- Section 4: Kamar --}}
+                    <div>
+                        <h4 class="mb-3 flex items-center gap-1.5 border-b border-kazain-border pb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-kazain-muted">
+                            <svg class="h-4 w-4 text-kazain-primary" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 21h19.5m-18-18v18m10.5-18v18m6-13.5V21M6.75 6.75h.75m-.75 3h.75m-.75 3h.75m3-6h.75m-.75 3h.75m-.75 3h.75M6.75 21v-3.375c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21M3 3h12m-.75 4.5H21m-3.75 0h.008v.008h-.008V7.5Z" />
+                            </svg>
+                            <span>Pilih Kamar</span>
+                        </h4>
+                        <p class="mb-3 text-xs text-kazain-muted">Pilih satu atau lebih kamar yang tersedia.</p>
+                        <div id="modal-rooms-container" class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                            @forelse($availableRooms as $room)
+                                <label class="modal-room-card relative cursor-pointer rounded-xl border-2 border-kazain-border bg-kazain-surface p-3 transition hover:border-kazain-primary/40 hover:bg-gray-50" data-room-id="{{ $room->id }}" data-room-number="{{ $room->room_number }}" data-room-type="{{ $room->room_type }}" data-price-5="{{ $room->price_5_hours }}" data-price-8="{{ $room->price_8_hours }}" data-price-full="{{ $room->full_day_price }}" data-status="{{ $room->computed_status ?? $room->room_status }}">
+                                    <input type="checkbox" name="room_ids[]" value="{{ $room->id }}" class="modal-room-checkbox sr-only" onchange="updateModalRoomSelection()">
+                                    <div class="flex items-center justify-between mb-1">
+                                        <span class="text-xs font-semibold text-kazain-text">No. {{ $room->room_number }}</span>
+                                        <div class="h-4 w-4 rounded border-2 border-kazain-border bg-white transition-colors modal-room-check">
+                                            <svg class="hidden h-3 w-3 text-white mx-auto mt-0.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"></path></svg>
+                                        </div>
+                                    </div>
+                                    <p class="text-xs text-kazain-muted">{{ $room->room_type }} Bed</p>
+                                    <p class="text-xs mt-1 modal-room-status-text @if(($room->computed_status ?? $room->room_status) == 'Available') text-emerald-600 @elseif(($room->computed_status ?? $room->room_status) == 'Cleaning') text-amber-600 @else text-red-600 @endif">{{ $room->computed_status ?? $room->room_status }}</p>
+                                </label>
+                            @empty
+                                <p class="col-span-full text-xs text-kazain-muted text-center py-4">Tidak ada kamar yang tersedia saat ini</p>
+                            @endforelse
+                        </div>
+                        <p id="modal-selected-rooms-summary" class="mt-3 text-xs text-kazain-muted"></p>
                     </div>
 
                     {{-- Section 5: Pembayaran & Total Harga --}}

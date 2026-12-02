@@ -103,6 +103,34 @@ class BookingConfirmationEmailTest extends TestCase
         $this->assertStringContainsString($booking->customer->phone_number, $html);
     }
 
+    public function test_booking_confirmation_mail_shows_room_floor_and_check_in_tolerance_note(): void
+    {
+        Mail::fake();
+
+        $admin = $this->createUser('Admin');
+        $room = Room::create([
+            'room_number' => '01',
+            'room_type' => 'King',
+            'room_status' => 'Available',
+            'price_5_hours' => 150000,
+            'price_8_hours' => 200000,
+            'full_day_price' => 350000,
+        ]);
+
+        $payload = $this->bookingPayload();
+        $payload['room_ids'] = [$room->id];
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.pemesanan.store'), $payload)
+            ->assertCreated();
+
+        $booking = Booking::query()->with(['customer', 'rooms', 'room'])->latest('id')->firstOrFail();
+        $html = (new BookingConfirmationMail($booking))->render();
+
+        $this->assertStringContainsString('Lantai 1', $html);
+        $this->assertStringContainsString('Tidak ada toleransi keterlambatan', $html);
+    }
+
     public function test_booking_creation_succeeds_and_logs_when_confirmation_email_fails(): void
     {
         Log::spy();

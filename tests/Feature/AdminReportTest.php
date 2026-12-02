@@ -53,6 +53,7 @@ class AdminReportTest extends TestCase
         $response->assertOk();
         $response->assertSee('Rincian Transaksi Sukses');
         $response->assertSee('Total Pendapatan (Lunas)');
+        $response->assertSee('No. Telp');
         $response->assertSee(route('admin.reports.export'));
         $response->assertSee('Unduh Excel');
 
@@ -161,6 +162,8 @@ class AdminReportTest extends TestCase
 
         // KZN-PAID-IN harus ada dalam worksheet
         $this->assertStringContainsString('KZN-PAID-IN', $worksheetXml);
+        // Nomor telp customer harus ada
+        $this->assertStringContainsString('081234567890', $worksheetXml);
         // KZN-PAID-OUT dan KZN-PENDING tidak boleh ada
         $this->assertStringNotContainsString('KZN-PAID-OUT', $worksheetXml);
         $this->assertStringNotContainsString('KZN-PENDING', $worksheetXml);

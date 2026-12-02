@@ -8,10 +8,11 @@
         $durasi = ($checkIn && $checkOut) ? round($checkIn->diffInMinutes($checkOut) / 60) . ' Jam' : '-';
     }
 
-    $roomsGrouped = $booking->rooms->groupBy('room_type');
+    $rooms = $booking->roomsIncludingPrimary();
+    $roomsGrouped = $rooms->groupBy('room_type');
     $roomList = $roomsGrouped->map(function ($rooms, $type) {
         return $rooms->map(function ($room) use ($type) {
-            return $type . ' Bed No. ' . $room->room_number;
+            return $type . ' Bed No. ' . $room->room_number . ' (Lantai ' . $room->floor_number . ')';
         });
     })->flatten()->join("\n");
 @endphp
@@ -65,6 +66,7 @@ INFORMASI PENTING
 =================================================================
 • Saat check-in, tamu wajib menitipkan KTP asli sebagai deposit.
 • KTP akan dikembalikan saat check-out.
+• Check-in dimulai tepat sesuai jadwal yang dipilih. Tidak ada toleransi keterlambatan.
 • Pemesanan yang sudah dibayar tidak dapat dibatalkan.
 • Parkir hanya tersedia untuk sepeda motor. Tidak tersedia parkir mobil.
 
