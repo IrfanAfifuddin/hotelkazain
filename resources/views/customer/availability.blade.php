@@ -186,6 +186,9 @@
                         <p class="mt-3 text-gray-600">
                             Untuk Full Day, check-in mulai pukul <strong class="text-gray-900">14:00 WIB</strong> dan check-out pukul <strong class="text-gray-900">12:00 WIB</strong> setelah malam terakhir.
                         </p>
+                        <p class="mt-1.5 text-gray-600">
+                            Ingin check-in lebih awal? Konfirmasi dulu ke resepsionis. Check-in lebih awal tergantung ketersediaan kamar.
+                        </p>
 
                         {{-- Jumlah malam --}}
                         <p class="mt-5 text-xs font-semibold tracking-[0.2em] text-gold uppercase">Jumlah Malam</p>

@@ -49,7 +49,7 @@ class StoreCustomerBookingRequest extends FormRequest
                 $hasRoomQuantities = $this->has('room_quantities') && ! empty($this->input('room_quantities'));
 
                 if (! $hasRoomIds && ! $hasRoomQuantities) {
-                    $validator->errors()->add('room_ids', 'Either room_ids or room_quantities must be provided.');
+                    $validator->errors()->add('room_ids', 'Minimal satu kamar atau jumlah kamar harus dipilih.');
 
                     return;
                 }
@@ -59,7 +59,7 @@ class StoreCustomerBookingRequest extends FormRequest
                 );
 
                 if ($checkIn->lessThanOrEqualTo(now())) {
-                    $validator->errors()->add('check_in_time', 'Check-in must be later than the current time.');
+                    $validator->errors()->add('check_in_time', 'Waktu check-in harus lebih dari waktu saat ini.');
 
                     return;
                 }
@@ -70,20 +70,20 @@ class StoreCustomerBookingRequest extends FormRequest
                 if (str_starts_with($bookingType, 'Short Time')) {
                     $expectedDuration = (int) preg_replace('/\D/', '', $bookingType);
                     if (! in_array($expectedDuration, [5, 8], true)) {
-                        $validator->errors()->add('booking_type', 'Short Time must be 5 Jam or 8 Jam.');
+                        $validator->errors()->add('booking_type', 'Short Time harus 5 Jam atau 8 Jam.');
                     }
                     if ($durationHours !== $expectedDuration) {
-                        $validator->errors()->add('duration_hours', "Duration must match booking type ($expectedDuration hours).");
+                        $validator->errors()->add('duration_hours', "Durasi menginap harus sesuai tipe pemesanan ($expectedDuration jam).");
                     }
                 }
 
                 if ($bookingType === 'Full Day') {
                     if ($durationHours < 24 || $durationHours % 24 !== 0) {
-                        $validator->errors()->add('duration_hours', 'Full Day bookings must be a whole number of 24-hour nights.');
+                        $validator->errors()->add('duration_hours', 'Pemesanan Full Day harus kelipatan penuh 24 jam per malam.');
                     }
 
                     if ($this->string('check_in_time')->toString() !== '14:00') {
-                        $validator->errors()->add('check_in_time', 'Full Day check-in time must be 14:00.');
+                        $validator->errors()->add('check_in_time', 'Waktu check-in Full Day harus pukul 14:00.');
                     }
                 }
             },
@@ -96,8 +96,8 @@ class StoreCustomerBookingRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'agree_terms.accepted' => 'You must accept the terms and conditions to continue.',
-            'payment_method.in' => 'Customer payments are only available by bank transfer / Virtual Account.',
+            'agree_terms.accepted' => 'Anda harus menyetujui syarat dan ketentuan untuk melanjutkan.',
+            'payment_method.in' => 'Pembayaran customer hanya tersedia melalui transfer bank / Virtual Account.',
             'customer_name.regex' => 'Nama customer hanya boleh berisi huruf dan spasi.',
             'phone_number.numeric' => 'Nomor telepon harus berupa angka.',
             'phone_number.digits_between' => 'Nomor telepon harus antara 10 sampai 15 digit.',

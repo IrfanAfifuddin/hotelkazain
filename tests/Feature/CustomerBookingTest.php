@@ -39,6 +39,15 @@ class CustomerBookingTest extends TestCase
             ->assertJsonPath('summary.available_rooms', 1);
     }
 
+    public function test_availability_page_shows_early_check_in_confirmation_note(): void
+    {
+        $response = $this->get(route('customer.availability'));
+
+        $response->assertOk()
+            ->assertSeeText('Ingin check-in lebih awal? Konfirmasi dulu ke resepsionis.')
+            ->assertSeeText('Check-in lebih awal tergantung ketersediaan kamar.');
+    }
+
     public function test_customer_booking_returns_201_and_creates_pending_reservation_with_expiration(): void
     {
         $this->travelTo(now()->setDate(2026, 10, 15)->setTime(10, 0));
@@ -100,7 +109,7 @@ class CustomerBookingTest extends TestCase
         ]));
 
         $response->assertUnprocessable()
-            ->assertJsonPath('errors.payment_method.0', 'Customer payments are only available by bank transfer / Virtual Account.');
+            ->assertJsonPath('errors.payment_method.0', 'Pembayaran customer hanya tersedia melalui transfer bank / Virtual Account.');
         $this->assertDatabaseCount('bookings', 0);
     }
 
@@ -260,6 +269,39 @@ class CustomerBookingTest extends TestCase
             ->assertJsonPath('summary.available_rooms', 1);
     }
 
+    public function test_active_pending_booking_holds_room_until_payment_expires(): void
+    {
+        $this->travelTo(now()->setDate(2026, 10, 15)->setTime(10, 0));
+        $this->fakeMidtransPayment();
+
+        $room = $this->createRoom('104', 'Twin');
+
+        $this->postJson('/bookings', $this->bookingPayload($room))
+            ->assertCreated();
+
+        $this->getJson('/availability?date=2026-10-16&check_in_time=14:00&booking_type=Full%20Day&duration_hours=24')
+            ->assertOk()
+            ->assertJsonPath('data.0.room_status', 'Booked')
+            ->assertJsonPath('data.0.is_available', false)
+            ->assertJsonPath('summary.available_rooms', 0);
+
+        $this->postJson('/bookings', $this->bookingPayload($room, [
+            'customer_name' => 'Budi',
+            'phone_number' => '081298765432',
+            'email' => 'budi@gmail.com',
+        ]))
+            ->assertStatus(422)
+            ->assertJsonPath('errors.room_ids.0', 'Kamar No. 104 tidak tersedia untuk slot waktu tersebut.');
+
+        $this->travel(21)->minutes();
+
+        $this->getJson('/availability?date=2026-10-16&check_in_time=14:00&booking_type=Full%20Day&duration_hours=24')
+            ->assertOk()
+            ->assertJsonPath('data.0.room_status', 'Available')
+            ->assertJsonPath('data.0.is_available', true)
+            ->assertJsonPath('summary.available_rooms', 1);
+    }
+
     public function test_short_time_booking_rejects_duration_other_than_five_or_eight_hours(): void
     {
         $this->travelTo(now()->setDate(2026, 10, 15)->setTime(10, 0));
@@ -274,7 +316,7 @@ class CustomerBookingTest extends TestCase
         ]));
 
         $response->assertStatus(422)
-            ->assertJsonPath('errors.duration_hours.0', 'Duration must match booking type (5 hours).');
+            ->assertJsonPath('errors.duration_hours.0', 'Durasi menginap harus sesuai tipe pemesanan (5 jam).');
 
         $this->assertDatabaseCount('bookings', 0);
     }

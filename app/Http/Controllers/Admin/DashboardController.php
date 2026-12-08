@@ -19,6 +19,7 @@ class DashboardController extends Controller
             ->orderBy('room_number')
             ->get();
 
+        $today = Carbon::now('Asia/Jakarta')->toDateString();
         $now = Carbon::now('Asia/Jakarta');
 
         $availableRooms = $rooms;
@@ -26,17 +27,22 @@ class DashboardController extends Controller
         $occupiedCount = $rooms->filter(fn ($r) => $r->computed_status === 'Occupied')->count();
         $cleaningCount = $rooms->filter(fn ($r) => $r->computed_status === 'Cleaning')->count();
         $availableCount = $rooms->count() - $occupiedCount - $cleaningCount;
-        $todayCheckInCount = Booking::whereDate('check_in_time', now('Asia/Jakarta')->toDateString())
+        $todayCheckInCount = Booking::whereDate('check_in_time', $today)
             ->whereIn('booking_status', ['Confirmed', 'Check-in'])
             ->count();
-        $todayCheckOutCount = Booking::whereDate('check_out_time', now('Asia/Jakarta')->toDateString())
+        $todayCheckOutCount = Booking::whereDate('check_out_time', $today)
             ->whereIn('booking_status', ['Confirmed', 'Check-in', 'Check-out'])
             ->count();
         $recentBookings = Booking::with(['customer', 'room'])
-            ->where('check_in_time', '<=', $now)
-            ->where('check_out_time', '>=', $now)
-            ->whereNotIn('booking_status', ['Cancelled'])
-            ->orderBy('check_in_time', 'desc')
+            ->where(function ($query) use ($today, $now) {
+                $query->whereDate('check_in_time', $today)
+                    ->orWhere(function ($query) use ($now) {
+                        $query->where('check_in_time', '<=', $now)
+                            ->where('check_out_time', '>=', $now);
+                    });
+            })
+            ->whereIn('booking_status', ['Confirmed', 'Check-in'])
+            ->orderBy('check_in_time')
             ->get();
 
         return view('dashboard', compact(

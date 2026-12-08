@@ -25,7 +25,7 @@ class AdminUserManagementTest extends TestCase
 
         $page->assertOk();
         $page->assertSee('id="inputPasswordError"', false);
-        $page->assertSee('The password field must be at least 6 characters.');
+        $page->assertSee('Password harus terdiri dari minimal 6 karakter.');
         $page->assertSee('value="Resepsionis Baru"', false);
         $page->assertSee('value="resepsionis_baru"', false);
         $page->assertDontSee('id="userModal" class="fixed inset-0 z-50 hidden', false);
@@ -52,7 +52,7 @@ class AdminUserManagementTest extends TestCase
 
         $page->assertOk();
         $page->assertSee('id="inputUsernameError"', false);
-        $page->assertSee('The username has already been taken.');
+        $page->assertSee('Username sudah digunakan.');
         $page->assertDontSee('id="userModal" class="fixed inset-0 z-50 hidden', false);
     }
 }

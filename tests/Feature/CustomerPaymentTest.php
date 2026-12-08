@@ -122,6 +122,7 @@ class CustomerPaymentTest extends TestCase
             ->assertSeeText($booking->booking_code)
             ->assertSeeText('Lantai 2')
             ->assertSeeText('Tidak ada toleransi keterlambatan')
+            ->assertSeeText('Ingin check-in lebih awal? Harap konfirmasi ke resepsionis.')
             ->assertViewHas('paymentPending', false);
         $this->assertDatabaseHas('bookings', [
             'id' => $booking->id,
@@ -179,7 +180,8 @@ class CustomerPaymentTest extends TestCase
             ->assertSeeText('Lantai 1')
             ->assertSeeText('No. 12')
             ->assertSeeText('Lantai 2')
-            ->assertSeeText('Tidak ada toleransi keterlambatan');
+            ->assertSeeText('Tidak ada toleransi keterlambatan')
+            ->assertSeeText('Ingin check-in lebih awal? Harap konfirmasi ke resepsionis.');
     }
 
     public function test_payment_confirmation_email_shows_room_floor_and_check_in_tolerance_note(): void
@@ -191,6 +193,7 @@ class CustomerPaymentTest extends TestCase
 
         $this->assertStringContainsString('Lantai 2', $html);
         $this->assertStringContainsString('Tidak ada toleransi keterlambatan', $html);
+        $this->assertStringContainsString('Check-in lebih awal untuk Full Day hanya dapat dilakukan setelah dikonfirmasi resepsionis', $html);
     }
 
     public function test_payment_page_uses_private_order_reference_without_showing_booking_code(): void

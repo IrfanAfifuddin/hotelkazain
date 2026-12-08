@@ -129,6 +129,9 @@
                                         <p style="margin:0 0 6px;font-weight:bold;">Informasi Penting</p>
                                         &bull; Saat check-in, tamu wajib menitipkan <strong>KTP asli</strong> kepada resepsionis sebagai deposit. KTP dikembalikan saat check-out.<br>
                                         &bull; Check-in dimulai tepat sesuai jadwal yang dipilih. <strong>Tidak ada toleransi keterlambatan.</strong><br>
+                                        @if ($booking->booking_type === 'Full Day')
+                                            &bull; Check-in lebih awal untuk Full Day hanya dapat dilakukan setelah dikonfirmasi resepsionis dan tergantung ketersediaan kamar.<br>
+                                        @endif
                                         &bull; Pemesanan yang sudah dibayar <strong>tidak dapat dibatalkan</strong>.<br>
                                         &bull; Parkir hanya tersedia untuk sepeda motor. Tidak tersedia parkir untuk mobil.
                                     </td>

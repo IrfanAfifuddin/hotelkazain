@@ -59,6 +59,10 @@ INFORMASI PENTING
   sebagai deposit. KTP dikembalikan saat check-out.
 • Check-in dimulai tepat sesuai jadwal yang dipilih. Tidak ada 
   toleransi keterlambatan.
+@if ($booking->booking_type === 'Full Day')
+• Check-in lebih awal untuk Full Day hanya dapat dilakukan setelah 
+  dikonfirmasi resepsionis dan tergantung ketersediaan kamar.
+@endif
 • Pemesanan yang sudah dibayar tidak dapat dibatalkan.
 • Parkir hanya tersedia untuk sepeda motor. Tidak tersedia parkir 
   untuk mobil.

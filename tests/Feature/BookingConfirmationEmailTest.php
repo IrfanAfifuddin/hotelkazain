@@ -129,6 +129,7 @@ class BookingConfirmationEmailTest extends TestCase
 
         $this->assertStringContainsString('Lantai 1', $html);
         $this->assertStringContainsString('Tidak ada toleransi keterlambatan', $html);
+        $this->assertStringContainsString('Check-in lebih awal untuk Full Day hanya dapat dilakukan setelah dikonfirmasi resepsionis', $html);
     }
 
     public function test_booking_creation_succeeds_and_logs_when_confirmation_email_fails(): void

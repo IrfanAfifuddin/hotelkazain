@@ -55,7 +55,7 @@ class BookingExtensionTest extends TestCase
             ->assertSee('Extend Pemesanan')
             ->assertSee($booking->booking_code)
             ->assertSee('Budi Santoso')
-            ->assertSee($booking->check_out_time->copy()->shiftTimezone('Asia/Jakarta')->format('d M Y, H:i'))
+            ->assertSee($booking->check_out_time->copy()->shiftTimezone('Asia/Jakarta')->translatedFormat('d M Y, H:i'))
             ->assertSee('id="summaryCheckout"', false);
     }
 
@@ -128,7 +128,7 @@ class BookingExtensionTest extends TestCase
         $this->actingAs($receptionist)
             ->get(route('receptionist.pemesanan.extend.create', $booking))
             ->assertOk()
-            ->assertSee('21 Oct 2026, 15:00 WIB');
+            ->assertSee('21 Okt 2026, 15:00 WIB');
     }
 
     public function test_transfer_short_time_extend_stays_pending_without_payment_time(): void
