@@ -134,6 +134,7 @@ class BookingController extends Controller
             ])
             ->map(function (Room $room) use ($unavailableRoomIds): array {
                 $isMaintenance = $room->room_status === 'Maintenance';
+                $computedCleaning = $room->computed_status === 'Cleaning';
                 $isBooked = in_array($room->id, $unavailableRoomIds, true);
 
                 return [
@@ -142,11 +143,13 @@ class BookingController extends Controller
                     'room_type' => $room->room_type,
                     'status' => match (true) {
                         $isMaintenance => 'Maintenance',
+                        $computedCleaning => 'Cleaning',
                         $isBooked => 'Booked',
                         default => 'Available',
                     },
-                    'is_available' => ! $isMaintenance && ! $isBooked,
+                    'is_available' => ! $isMaintenance && ! $computedCleaning && ! $isBooked,
                     'is_maintenance' => $isMaintenance,
+                    'is_cleaning' => $computedCleaning,
                     'is_booked' => $isBooked,
                     'price_5_hours' => (int) $room->price_5_hours,
                     'price_8_hours' => (int) $room->price_8_hours,
@@ -191,6 +194,26 @@ class BookingController extends Controller
             'number_of_guests.min' => 'Jumlah orang minimal 1 orang.',
             'number_of_guests.max' => "Jumlah orang maksimal {$maxGuests} orang (maksimal 2 orang per kamar).",
         ]);
+
+        // Check for Cleaning rooms (both manual and automatic)
+        $roomIds = array_values(array_unique(array_map('intval', $request->room_ids)));
+        $cleaningRooms = Room::whereIn('id', $roomIds)->get();
+        $cleaningRoomNumbers = $cleaningRooms
+            ->filter(fn ($room) => $room->computed_status === 'Cleaning')
+            ->pluck('room_number')
+            ->all();
+
+        if (! empty($cleaningRoomNumbers)) {
+            $errorMessage = 'Kamar '.implode(', ', $cleaningRoomNumbers).' sedang dibersihkan dan belum tersedia.';
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => $errorMessage,
+                    'errors' => ['room_ids' => [$errorMessage]],
+                ], 422);
+            }
+
+            return back()->withInput()->withErrors(['room_ids' => $errorMessage]);
+        }
 
         $checkIn = Carbon::parse($request->check_in_time);
         $checkOut = $this->calculateCheckOutTime($checkIn, $request->booking_type);

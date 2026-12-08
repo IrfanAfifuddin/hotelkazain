@@ -105,11 +105,10 @@ class RoomControllerTest extends TestCase
             $response->assertSee("onsubmit=\"return confirm('Apakah Anda yakin ingin mengubah status kamar ini?')\"", false);
             $response->assertSee('data-room-status-blocked', false);
             $response->assertSee('data-blocked-message="Tidak dapat mengubah status menjadi Terisi karena tidak ada booking aktif."', false);
-            $response->assertSee('data-blocked-message="Tidak dapat mengubah status menjadi Tersedia karena masih ada tamu / booking aktif."', false);
         }
     }
 
-    public function test_room_status_cannot_be_changed_to_available_when_active_booking_exists(): void
+    public function test_room_status_cannot_be_changed_to_cleaning_while_guest_is_active(): void
     {
         $admin = User::factory()->create(['role' => 'Admin']);
         $room = Room::create([
@@ -127,7 +126,7 @@ class RoomControllerTest extends TestCase
             'email' => 'active@gmail.com',
         ]);
 
-        Booking::create([
+        $booking = Booking::create([
             'room_id' => $room->id,
             'customer_id' => $customer->id,
             'user_id' => $admin->id,
@@ -147,9 +146,12 @@ class RoomControllerTest extends TestCase
         ]);
 
         $response->assertRedirect(route('admin.status-kamar.index'));
-        $response->assertSessionHasErrors(['room_status']);
+        $response->assertSessionHas('success');
 
-        $this->assertEquals('Occupied', $room->fresh()->room_status);
+        // Kamar masuk masa Cleaning dulu (bukan langsung Available), karena check-out baru terjadi.
+        $this->assertEquals('Cleaning', $room->fresh()->room_status);
+        $this->assertEquals('Check-out', $booking->fresh()->booking_status);
+        $this->assertNotNull($booking->fresh()->check_out_time);
     }
 
     public function test_admin_sees_error_when_marking_room_occupied_without_active_booking(): void
@@ -198,10 +200,11 @@ class RoomControllerTest extends TestCase
         $this->assertSame('Available', $room->fresh()->room_status);
     }
 
-    public function test_admin_sees_error_when_marking_occupied_room_available_with_active_booking(): void
+    public function test_admin_can_early_checkout_occupied_room(): void
     {
         $admin = User::factory()->create(['role' => 'Admin']);
         $room = $this->createRoomWithActiveBooking('95', $admin);
+        $booking = Booking::where('room_id', $room->id)->first();
 
         $response = $this->actingAs($admin)
             ->followingRedirects()
@@ -210,14 +213,16 @@ class RoomControllerTest extends TestCase
             ]);
 
         $response->assertOk()
-            ->assertSee('Tidak dapat mengubah status menjadi Tersedia karena masih ada tamu / booking aktif.');
-        $this->assertSame('Occupied', $room->fresh()->room_status);
+            ->assertSee('Early check-out berhasil');
+        $this->assertSame('Cleaning', $room->fresh()->room_status);
+        $this->assertSame('Check-out', $booking->fresh()->booking_status);
     }
 
-    public function test_receptionist_sees_error_when_marking_occupied_room_available_with_active_booking(): void
+    public function test_receptionist_can_early_checkout_occupied_room(): void
     {
         $receptionist = User::factory()->create(['role' => 'Receptionist']);
         $room = $this->createRoomWithActiveBooking('94', $receptionist);
+        $booking = Booking::where('room_id', $room->id)->first();
 
         $response = $this->actingAs($receptionist)
             ->followingRedirects()
@@ -226,8 +231,9 @@ class RoomControllerTest extends TestCase
             ]);
 
         $response->assertOk()
-            ->assertSee('Tidak dapat mengubah status menjadi Tersedia karena masih ada tamu / booking aktif.');
-        $this->assertSame('Occupied', $room->fresh()->room_status);
+            ->assertSee('Early check-out berhasil');
+        $this->assertSame('Cleaning', $room->fresh()->room_status);
+        $this->assertSame('Check-out', $booking->fresh()->booking_status);
     }
 
     public function test_status_update_returns_json_validation_error_for_json_requests(): void
@@ -251,6 +257,43 @@ class RoomControllerTest extends TestCase
             ->assertJsonValidationErrors(['room_status'])
             ->assertJsonPath('errors.room_status.0', 'Tidak dapat mengubah status menjadi Terisi karena tidak ada booking aktif.');
         $this->assertSame('Available', $room->fresh()->room_status);
+    }
+
+    public function test_second_room_of_multi_room_booking_is_shown_occupied_and_can_early_checkout(): void
+    {
+        $admin = User::factory()->create(['role' => 'Admin']);
+        $primaryRoom = $this->createRoomWithActiveBooking('91', $admin);
+        $secondRoom = Room::create([
+            'room_number' => '90',
+            'room_type' => 'Deluxe',
+            'room_status' => 'Available',
+            'price_5_hours' => 100000,
+            'price_8_hours' => 150000,
+            'full_day_price' => 200000,
+        ]);
+        $booking = Booking::where('room_id', $primaryRoom->id)->first();
+        $booking->rooms()->attach([
+            $primaryRoom->id => ['price' => 100000],
+            $secondRoom->id => ['price' => 100000],
+        ]);
+
+        $this->assertSame('Occupied', $secondRoom->fresh()->computed_status);
+        $this->assertSame($booking->id, $secondRoom->fresh()->active_booking?->id);
+
+        $this->actingAs($admin)
+            ->get(route('admin.status-kamar.index'))
+            ->assertOk()
+            ->assertSee('Terisi')
+            ->assertSee('Early check-out akan mengakhiri masa inap tamu aktif dan menandai seluruh kamar pada pesanan ini (Kamar 90 \u0026 91)', false);
+
+        $this->actingAs($admin)
+            ->patch(route('admin.status-kamar.update', $secondRoom), ['room_status' => 'Available'])
+            ->assertSessionHas('success');
+
+        $this->assertSame('Check-out', $booking->fresh()->booking_status);
+        $this->assertSame('Cleaning', $primaryRoom->fresh()->room_status);
+        $this->assertSame('Cleaning', $secondRoom->fresh()->room_status);
+        $this->assertSame('Cleaning', $secondRoom->fresh()->computed_status);
     }
 
     private function createRoomWithActiveBooking(string $roomNumber, User $user): Room

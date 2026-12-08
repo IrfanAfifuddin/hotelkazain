@@ -188,6 +188,48 @@ class BookingExtensionTest extends TestCase
         $this->assertSame('2026-10-21 10:00:00', $booking->fresh()->check_out_time->format('Y-m-d H:i:s'));
     }
 
+    public function test_room_extend_via_status_kamar_rejects_overlap_on_pivot_room(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-10-21 06:00:00', 'Asia/Jakarta'));
+
+        $secondRoom = Room::create([
+            'room_number' => '102',
+            'room_type' => 'King',
+            'room_status' => 'Occupied',
+            'price_5_hours' => 150000,
+            'price_8_hours' => 200000,
+            'full_day_price' => 350000,
+        ]);
+
+        $booking = $this->activeBooking();
+        $booking->rooms()->attach($secondRoom->id, ['price' => 150000]);
+
+        Booking::create([
+            'room_id' => $secondRoom->id,
+            'customer_id' => $this->customer->id,
+            'booking_code' => 'KZN-200001',
+            'booking_type' => 'Short Time 5 Jam',
+            'check_in_time' => Carbon::parse('2026-10-21 10:00:00', 'Asia/Jakarta'),
+            'check_out_time' => Carbon::parse('2026-10-21 15:00:00', 'Asia/Jakarta'),
+            'booking_status' => 'Confirmed',
+            'total_price' => 150000,
+            'source' => 'Offline',
+        ]);
+
+        $this->actingAs($this->admin)
+            ->post(route('admin.status-kamar.extend', $this->room), [
+                'hours' => 3,
+            ])
+            ->assertSessionHasErrors('extend');
+
+        $this->assertSame(
+            '2026-10-21 10:00:00',
+            $booking->fresh()->check_out_time->format('Y-m-d H:i:s'),
+        );
+
+        Carbon::setTestNow();
+    }
+
     private function activeBooking(): Booking
     {
         $booking = Booking::create([

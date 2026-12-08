@@ -39,11 +39,12 @@ class AvailabilityService
             ->map(function (Room $room) use ($bookedRoomIds): array {
                 $hasActiveBooking = in_array($room->id, $bookedRoomIds, true);
 
-                $isAvailable = ! $hasActiveBooking && $room->room_status !== 'Maintenance';
+                $isAvailable = ! $hasActiveBooking && $room->room_status !== 'Maintenance' && $room->computed_status !== 'Cleaning';
 
                 // Status ditentukan dari rentang waktu yang diminta, bukan kondisi kamar saat ini.
                 $roomStatus = match (true) {
                     $room->room_status === 'Maintenance' => 'Maintenance',
+                    $room->computed_status === 'Cleaning' => 'Cleaning',
                     $hasActiveBooking => 'Booked',
                     default => 'Available',
                 };

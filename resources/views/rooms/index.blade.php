@@ -20,7 +20,7 @@
             ],
             [
                 'value' => 'Cleaning',
-                'label' => 'Cleaning',
+                'label' => 'Dibersihkan',
                 'activeClass' => 'bg-orange-100 text-orange-800',
                 'inactiveClass' => 'text-orange-700 hover:bg-orange-50',
             ],
@@ -52,8 +52,8 @@
                         <p class="text-xs font-medium text-rose-100">Terisi</p>
                         <p class="mt-1 text-2xl font-semibold tabular-nums tracking-tight text-rose-50">{{ $stats['occupied'] }}</p>
                     </div>
-                    <div aria-label="Cleaning: {{ $stats['cleaning'] }} kamar" class="rounded-xl border border-orange-200/20 bg-orange-400/15 px-3 py-3 sm:px-4">
-                        <p class="text-xs font-medium text-orange-100">Cleaning</p>
+                    <div aria-label="Cleaning: {{ $stats['cleaning'] }} kamar" class="rounded-xl border border-orange-200/20 bg-orange-400/15 px-3 py-3 sm:px-4 min-w-24">
+                        <p class="text-xs font-medium text-orange-100 truncate">Dibersihkan</p>
                         <p class="mt-1 text-2xl font-semibold tabular-nums tracking-tight text-orange-50">{{ $stats['cleaning'] }}</p>
                     </div>
                 </div>
@@ -114,7 +114,7 @@
                             $statusLabel = match ($room->current_status) {
                                 'Available' => 'Tersedia',
                                 'Occupied' => 'Terisi',
-                                'Cleaning' => 'Cleaning',
+                                'Cleaning' => 'Dibersihkan',
                                 default => $room->current_status,
                             };
                         @endphp
@@ -149,7 +149,7 @@
                                 </div>
                             @elseif ($room->current_status === 'Cleaning' && $room->cleaning_ends_at)
                                 <div class="mt-4 space-y-2 rounded-xl border border-kazain-border bg-[#fff7ed] p-3.5 text-sm">
-                                    <p class="font-semibold text-orange-800">Sedang dibersihkan</p>
+                                    <p class="font-semibold text-orange-800 truncate max-w-xs">Dibersihkan</p>
                                     <div class="flex items-center justify-between gap-3 text-xs text-orange-700">
                                         <span>Selesai cleaning</span>
                                         <span class="font-medium text-orange-800">{{ \Carbon\Carbon::parse($room->cleaning_ends_at)->format('d/m/Y H:i') }}</span>
@@ -168,14 +168,28 @@
                                             // Transisi tidak valid tetap terlihat nonaktif, tetapi tetap bisa diklik
                                             // agar muncul popup penjelasan (tanpa mengirim request ke server).
                                             $blockedMessage = null;
-                                            if ($statusOption['value'] === 'Available' && (bool) $room->active_booking) {
-                                                $blockedMessage = 'Tidak dapat mengubah status menjadi Tersedia karena masih ada tamu / booking aktif.';
-                                            } elseif ($statusOption['value'] === 'Occupied' && ! (bool) $room->active_booking) {
+                                            if ($statusOption['value'] === 'Occupied' && ! (bool) $room->active_booking) {
                                                 $blockedMessage = 'Tidak dapat mengubah status menjadi Terisi karena tidak ada booking aktif.';
                                             }
                                             $isBlocked = $blockedMessage !== null && ! $isCurrentStatus;
+
+                                            $isEarlyCheckout = $statusOption['value'] === 'Available' && (bool) $room->active_booking;
+                                            $isCleaningCheckout = $statusOption['value'] === 'Cleaning' && (bool) $room->active_booking;
+                                            $siblingNumbers = $room->early_checkout_sibling_numbers ?? [];
+
+                                            if ($isEarlyCheckout) {
+                                                $confirmMessage = count($siblingNumbers) > 0
+                                                    ? 'Early check-out akan mengakhiri masa inap tamu aktif dan menandai seluruh kamar pada pesanan ini (Kamar '.$room->room_number.' & '.implode(', ', $siblingNumbers).') sebagai Check-out. Seluruh kamar akan masuk status Cleaning selama 1 jam. Lanjutkan?'
+                                                    : 'Early check-out akan mengakhiri masa inap tamu aktif di Kamar '.$room->room_number.'. Kamar akan masuk status Cleaning selama 1 jam. Lanjutkan?';
+                                            } elseif ($isCleaningCheckout) {
+                                                $confirmMessage = count($siblingNumbers) > 0
+                                                    ? 'Kamar akan dihapus tamu dan masuk status Cleaning. Seluruh kamar pada pesanan ini (Kamar '.$room->room_number.' & '.implode(', ', $siblingNumbers).') akan ditandai Check-out. Lanjutkan?'
+                                                    : 'Kamar akan dihapus tamu dan masuk status Cleaning. Kamar '.$room->room_number.' akan ditandai Check-out. Lanjutkan?';
+                                            } else {
+                                                $confirmMessage = 'Apakah Anda yakin ingin mengubah status kamar ini?';
+                                            }
                                         @endphp
-                                        <form action="{{ route($statusRoute, $room) }}" method="POST" onsubmit="return confirm('Apakah Anda yakin ingin mengubah status kamar ini?')">
+                                        <form action="{{ route($statusRoute, $room) }}" method="POST" onsubmit="return confirm(@js($confirmMessage))">
                                             @csrf
                                             @method('PATCH')
                                             @if ($isBlocked)

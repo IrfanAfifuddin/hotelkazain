@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -27,6 +28,20 @@ class Room extends Model
     }
 
     /**
+     * Booking pada kamar ini, baik sebagai kamar utama (bookings.room_id)
+     * maupun kamar tambahan pada pesanan multi-kamar (pivot booking_rooms).
+     *
+     * @return Builder<Booking>
+     */
+    private function bookingsIncludingPivot(): Builder
+    {
+        return Booking::query()->where(function (Builder $query): void {
+            $query->where('room_id', $this->id)
+                ->orWhereHas('rooms', fn (Builder $roomQuery): Builder => $roomQuery->where('rooms.id', $this->id));
+        });
+    }
+
+    /**
      * Nomor lantai kamar: 01–06 lantai 1, 07–12 lantai 2, dan seterusnya.
      */
     public function getFloorNumberAttribute(): int
@@ -44,7 +59,7 @@ class Room extends Model
 
         // 2. Check for recent checkout (automatic Cleaning)
         // Cleaning takes precedence over manual 'Available' status
-        $recentBooking = $this->bookings()
+        $recentBooking = $this->bookingsIncludingPivot()
             ->whereIn('booking_status', ['Confirmed', 'Check-in', 'Check-out'])
             ->where('check_out_time', '<=', $now)
             ->where('check_out_time', '>', $now->copy()->subHour())
@@ -76,7 +91,7 @@ class Room extends Model
     {
         $now = Carbon::now('Asia/Jakarta');
 
-        $recentBooking = $this->bookings()
+        $recentBooking = $this->bookingsIncludingPivot()
             ->whereIn('booking_status', ['Confirmed', 'Check-in', 'Check-out'])
             ->where('check_out_time', '<=', $now)
             ->where('check_out_time', '>', $now->copy()->subHour())
@@ -97,7 +112,8 @@ class Room extends Model
     {
         $now = Carbon::now('Asia/Jakarta');
 
-        return $this->bookings()
+        return $this->bookingsIncludingPivot()
+            ->with('customer')
             ->whereIn('booking_status', ['Confirmed', 'Check-in'])
             ->where('check_in_time', '<=', $now)
             ->where('check_out_time', '>', $now)

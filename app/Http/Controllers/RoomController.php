@@ -7,6 +7,7 @@ use App\Models\Room;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class RoomController extends Controller
@@ -30,6 +31,16 @@ class RoomController extends Controller
             $room->cleaning_ends_at = $room->cleaning_ends_at;
             $room->active_booking = $room->active_booking;
 
+            // Kamar lain pada pesanan yang sama (ikut check-out saat early check-out).
+            $room->early_checkout_sibling_numbers = $room->active_booking
+                ? $room->active_booking->roomsIncludingPrimary()
+                    ->reject(fn (Room $bookedRoom): bool => (int) $bookedRoom->id === (int) $room->id)
+                    ->pluck('room_number')
+                    ->sort()
+                    ->values()
+                    ->all()
+                : [];
+
             return $room;
         });
 
@@ -49,8 +60,7 @@ class RoomController extends Controller
     }
 
     /**
-     * Perbarui status kamar secara manual (Misal: selesai dibersihkan jadi Available).
-     * Validasi: tidak boleh mengubah ke Available jika masih ada booking aktif atau cleaning belum selesai.
+     * Perbarui status kamar secara manual (Misal: selesai dibersihkan jadi Available, atau early check-out).
      */
     public function updateStatus(Request $request, Room $room): RedirectResponse
     {
@@ -61,13 +71,6 @@ class RoomController extends Controller
         $requestedStatus = $validated['room_status'];
         $activeBooking = $room->active_booking;
 
-        if ($requestedStatus === 'Available' && $activeBooking) {
-            return $this->statusUpdateRejected(
-                $request,
-                'Tidak dapat mengubah status menjadi Tersedia karena masih ada tamu / booking aktif.',
-            );
-        }
-
         if ($requestedStatus === 'Occupied' && ! $activeBooking) {
             return $this->statusUpdateRejected(
                 $request,
@@ -76,10 +79,49 @@ class RoomController extends Controller
         }
 
         if ($requestedStatus === 'Cleaning' && $activeBooking) {
-            return $this->statusUpdateRejected(
-                $request,
-                'Kamar tidak dapat diubah menjadi Cleaning karena masih ada tamu / booking aktif.',
-            );
+            $now = Carbon::now('Asia/Jakarta');
+
+            DB::transaction(function () use ($activeBooking, $now): void {
+                $activeBooking->update([
+                    'booking_status' => 'Check-out',
+                    'check_out_time' => $now,
+                ]);
+
+                $roomIds = $activeBooking->roomsIncludingPrimary()
+                    ->pluck('id')
+                    ->all();
+
+                Room::whereIn('id', $roomIds)->update(['room_status' => 'Cleaning']);
+            });
+
+            $prefix = auth()->user()->role === 'Admin' ? 'admin' : 'receptionist';
+
+            return redirect()
+                ->route($prefix.'.status-kamar.index')
+                ->with('success', 'Kamar '.$room->room_number.' dihapus tamu dan masuk status Cleaning selama 1 jam.');
+        }
+
+        if ($requestedStatus === 'Available' && $activeBooking) {
+            $now = Carbon::now('Asia/Jakarta');
+
+            DB::transaction(function () use ($activeBooking, $now): void {
+                $activeBooking->update([
+                    'booking_status' => 'Check-out',
+                    'check_out_time' => $now,
+                ]);
+
+                $roomIds = $activeBooking->roomsIncludingPrimary()
+                    ->pluck('id')
+                    ->all();
+
+                Room::whereIn('id', $roomIds)->update(['room_status' => 'Cleaning']);
+            });
+
+            $prefix = auth()->user()->role === 'Admin' ? 'admin' : 'receptionist';
+
+            return redirect()
+                ->route($prefix.'.status-kamar.index')
+                ->with('success', 'Early check-out berhasil untuk Kamar '.$room->room_number.'. Kamar masuk status Cleaning selama 1 jam.');
         }
 
         $room->update([
@@ -113,7 +155,11 @@ class RoomController extends Controller
             'hours' => 'required|integer|min:1|max:24',
         ]);
 
-        $booking = $room->bookings()
+        $booking = Booking::query()
+            ->where(function ($query) use ($room): void {
+                $query->where('room_id', $room->id)
+                    ->orWhereHas('rooms', fn ($q) => $q->where('rooms.id', $room->id));
+            })
             ->where('booking_status', 'Check-in')
             ->latest('check_in_time')
             ->first();
@@ -126,20 +172,22 @@ class RoomController extends Controller
         $currentCheckOut = Carbon::parse($booking->check_out_time);
         $newCheckOut = (clone $currentCheckOut)->addHours($hours);
 
-        $conflict = Booking::where('room_id', $booking->room_id)
-            ->where('id', '!=', $booking->id)
-            ->whereIn('booking_status', ['Pending', 'Confirmed', 'Check-in'])
-            ->where(function ($query) use ($currentCheckOut, $newCheckOut) {
-                $query->where('check_in_time', '<', $newCheckOut)
-                    ->where('check_out_time', '>', $currentCheckOut);
-            })
-            ->exists();
+        $bookingRoomIds = $booking->roomsIncludingPrimary()
+            ->pluck('id')
+            ->map(fn (int|string $id): int => (int) $id)
+            ->all();
+
+        $conflict = array_intersect(
+            $bookingRoomIds,
+            Booking::overlappingRoomIds($currentCheckOut, $newCheckOut, $booking->id),
+        ) !== [];
 
         if ($conflict) {
             return back()->withErrors(['extend' => 'Gagal memperpanjang waktu: Kamar sudah dipesan oleh tamu lain pada rentang waktu tersebut.']);
         }
 
-        $additionalPrice = round(($room->price_5_hours / 5) * $hours);
+        $additionalPrice = $booking->roomsIncludingPrimary()
+            ->sum(fn (Room $bookedRoom): float => round(($bookedRoom->price_5_hours / 5) * $hours));
 
         $booking->update([
             'check_out_time' => $newCheckOut,

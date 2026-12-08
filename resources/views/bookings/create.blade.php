@@ -114,9 +114,24 @@
             {{-- Pilih Kamar --}}
             <div class="space-y-4">
                 <h3 class="text-sm font-semibold text-kazain-text">Pilih Kamar</h3>
-                <p class="text-xs text-kazain-muted">Pilih satu atau lebih kamar yang tersedia. Kamar dengan status "Cleaning" tersedia setelah 1 jam.</p>
+                <p class="text-xs text-kazain-muted">Pilih satu atau lebih kamar yang tersedia. Kamar dengan status "Dibersihkan" tersedia setelah 1 jam.</p>
                 <div id="rooms-container" class="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    @foreach($rooms as $room)
+                    @php
+                        $statusLabels = [
+                            'Available' => 'Tersedia',
+                            'Cleaning' => 'Dibersihkan',
+                            'Maintenance' => 'Perbaikan',
+                            'Booked' => 'Terisi',
+                        ];
+                    @endforeach
+                    @php
+    $statusLabels = [
+        'Available' => 'Tersedia',
+        'Cleaning' => 'Dibersihkan',
+        'Maintenance' => 'Perbaikan',
+        'Booked' => 'Terisi',
+    ];
+@endphp
                         <label class="room-card relative cursor-pointer rounded-xl border-2 border-kazain-border bg-kazain-surface p-3 transition hover:border-kazain-primary/40 hover:bg-gray-50" data-room-id="{{ $room->id }}" data-room-number="{{ $room->room_number }}" data-room-type="{{ $room->room_type }}" data-price-5="{{ $room->price_5_hours }}" data-price-8="{{ $room->price_8_hours }}" data-price-full="{{ $room->full_day_price }}" data-status="{{ $room->room_status }}">
                             <input type="checkbox" name="room_ids[]" value="{{ $room->id }}" class="room-checkbox sr-only" onchange="updateRoomSelection()">
                             <div class="flex items-center justify-between mb-1">
@@ -126,7 +141,7 @@
                                 </div>
                             </div>
                             <p class="text-xs text-kazain-muted">{{ $room->room_type }} Bed</p>
-                            <p class="text-xs mt-1 room-status-text @if($room->room_status == 'Available') text-emerald-600 @elseif($room->room_status == 'Cleaning') text-amber-600 @else text-red-600 @endif">{{ $room->room_status }}</p>
+                            <p class="text-xs mt-1 room-status-text">{{ $statusLabels[$room->room_status] ?? 'Tersedia' }}</p>
                         </label>
                     @endforeach
                 </div>
@@ -263,6 +278,14 @@
         calculateCheckOut();
         updateTotalPrice();
     });
+
+    function statusLabel(status) {
+        if (status === 'Available') return 'Tersedia';
+        if (status === 'Cleaning') return 'Dibersihkan';
+        if (status === 'Maintenance') return 'Perbaikan';
+        if (status === 'Booked') return 'Terisi';
+        return status;
+    }
 
     function updateRoomSelection() {
         selectedRoomIds = Array.from(document.querySelectorAll('input[name="room_ids[]"]:checked'))
@@ -581,8 +604,17 @@
                 card.classList.add('cursor-pointer');
                 checkbox.disabled = false;
                 if (statusEl) {
-                    statusEl.textContent = card.getAttribute('data-status');
+                    statusEl.textContent = statusLabel(card.getAttribute('data-status'));
                     statusEl.className = 'text-xs mt-1 room-status-text ' + statusColorClass(card.getAttribute('data-status'));
+                }
+            } else if (info.is_cleaning) {
+                card.classList.add('opacity-60', 'cursor-not-allowed');
+                card.classList.remove('cursor-pointer');
+                checkbox.disabled = true;
+                checkbox.checked = false;
+                if (statusEl) {
+                    statusEl.textContent = 'Dibersihkan';
+                    statusEl.className = 'text-xs mt-1 room-status-text text-amber-600';
                 }
             } else {
                 card.classList.add('opacity-60', 'cursor-not-allowed');
@@ -590,13 +622,21 @@
                 checkbox.disabled = true;
                 checkbox.checked = false;
                 if (statusEl) {
-                    statusEl.textContent = info.is_maintenance ? 'Maintenance' : 'Booked';
+                    statusEl.textContent = info.is_maintenance ? 'Perbaikan' : (info.is_cleaning ? 'Dibersihkan' : 'Terisi');
                     statusEl.className = 'text-xs mt-1 room-status-text text-red-600';
                 }
             }
         });
 
         updateRoomSelection();
+    }
+
+    function statusLabel(status) {
+        if (status === 'Available') return 'Tersedia';
+        if (status === 'Cleaning') return 'Dibersihkan';
+        if (status === 'Maintenance') return 'Perbaikan';
+        if (status === 'Booked') return 'Terisi';
+        return status;
     }
 
     function statusColorClass(status) {

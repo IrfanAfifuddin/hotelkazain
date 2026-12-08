@@ -68,7 +68,7 @@
             {{-- Kamar Dibersihkan --}}
             <a href="{{ route($roomStatusRoute) }}" class="group min-w-0 rounded-2xl border border-kazain-border bg-gray-100 p-4 shadow-sm transition hover:border-kazain-primary/30 hover:shadow-md focus:outline-none focus-visible:ring-4 focus-visible:ring-kazain-primary/15 sm:p-6">
                 <div>
-                    <p class="text-sm font-medium text-kazain-muted">Dibersihkan</p>
+                    <p class="text-sm font-medium text-kazain-muted truncate">Dibersihkan</p>
                     <p id="stat-cleaning" class="mt-3 text-3xl font-semibold tracking-tight text-kazain-text">{{ $cleaningCount }}</p>
                 </div>
             </a>
@@ -887,7 +887,7 @@
                 card.classList.add('cursor-pointer');
                 checkbox.disabled = false;
                 if (statusEl) {
-                    statusEl.textContent = card.getAttribute('data-status');
+                    statusEl.textContent = statusLabel(card.getAttribute('data-status'));
                     statusEl.className = 'text-xs mt-1 modal-room-status-text ' + modalStatusColorClass(card.getAttribute('data-status'));
                 }
             } else {
@@ -896,7 +896,7 @@
                 checkbox.disabled = true;
                 checkbox.checked = false;
                 if (statusEl) {
-                    statusEl.textContent = info.is_maintenance ? 'Maintenance' : 'Booked';
+                    statusEl.textContent = info.is_maintenance ? 'Perbaikan' : (info.is_cleaning ? 'Dibersihkan' : 'Terisi');
                     statusEl.className = 'text-xs mt-1 modal-room-status-text text-red-600';
                 }
             }
@@ -1188,7 +1188,15 @@
             console.error('Error refreshing dashboard stats:', error);
         }
     }
-
+    
+    function statusLabel(status) {
+        if (status === 'Available') return 'Tersedia';
+        if (status === 'Cleaning') return 'Dibersihkan';
+        if (status === 'Maintenance') return 'Perbaikan';
+        if (status === 'Booked') return 'Terisi';
+        return status;
+    }
+    
     // Jalankan auto-refresh setiap 30 detik
     setInterval(refreshDashboardStats, 30000);
 </script>
