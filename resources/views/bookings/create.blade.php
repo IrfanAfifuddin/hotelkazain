@@ -123,15 +123,8 @@
                             'Maintenance' => 'Perbaikan',
                             'Booked' => 'Terisi',
                         ];
-                    @endforeach
-                    @php
-    $statusLabels = [
-        'Available' => 'Tersedia',
-        'Cleaning' => 'Dibersihkan',
-        'Maintenance' => 'Perbaikan',
-        'Booked' => 'Terisi',
-    ];
-@endphp
+                    @endphp
+                    @foreach($rooms as $room)
                         <label class="room-card relative cursor-pointer rounded-xl border-2 border-kazain-border bg-kazain-surface p-3 transition hover:border-kazain-primary/40 hover:bg-gray-50" data-room-id="{{ $room->id }}" data-room-number="{{ $room->room_number }}" data-room-type="{{ $room->room_type }}" data-price-5="{{ $room->price_5_hours }}" data-price-8="{{ $room->price_8_hours }}" data-price-full="{{ $room->full_day_price }}" data-status="{{ $room->room_status }}">
                             <input type="checkbox" name="room_ids[]" value="{{ $room->id }}" class="room-checkbox sr-only" onchange="updateRoomSelection()">
                             <div class="flex items-center justify-between mb-1">

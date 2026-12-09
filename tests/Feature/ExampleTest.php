@@ -14,7 +14,7 @@ class ExampleTest extends TestCase
         $response->assertOk()
             ->assertSeeText('Menginap Nyaman di Jantung Prawirotaman')
             ->assertSee(route('customer.availability', absolute: false), false)
-            ->assertSee('<link rel="icon" href="data:,">', false);
+            ->assertSee('<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,', false);
     }
 
     public function test_old_customer_homepage_url_redirects_to_the_root(): void
