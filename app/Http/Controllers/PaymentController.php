@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Booking;
+use App\PaymentGatewayException;
 use App\Services\PaymentService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
 class PaymentController extends Controller
@@ -22,11 +24,19 @@ class PaymentController extends Controller
         ]);
     }
 
-    public function createSnapTransaction(Booking $booking, PaymentService $paymentService): View
+    public function createSnapTransaction(Booking $booking, PaymentService $paymentService): View|RedirectResponse
     {
         abort_unless(in_array(auth()->user()?->role, ['Receptionist', 'Admin'], true), 403);
 
-        $transaction = $paymentService->createPayment($booking);
+        try {
+            $transaction = $paymentService->createPayment($booking);
+        } catch (PaymentGatewayException $exception) {
+            report($exception);
+
+            return back()->withErrors([
+                'payment' => 'Pembayaran Midtrans tidak dapat dibuat untuk booking ini.',
+            ]);
+        }
 
         return view('bookings.payment', [
             'booking' => $booking->fresh()->load('customer', 'room'),

@@ -7,6 +7,10 @@
         <h1 class="text-2xl font-bold text-kazain-text">Pembayaran Booking</h1>
         <p class="mt-1 text-sm text-kazain-muted">Booking {{ $booking->booking_code }}</p>
 
+        @error('payment')
+            <p class="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{{ $message }}</p>
+        @enderror
+
         <div class="mt-6 space-y-4 rounded-2xl border border-kazain-border bg-kazain-surface p-4 shadow-sm sm:p-6">
             <div class="flex items-center justify-between gap-4 border-b border-kazain-border/50 py-3">
                 <span class="text-sm text-kazain-muted">Customer</span>
