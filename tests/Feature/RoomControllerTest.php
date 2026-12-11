@@ -200,6 +200,55 @@ class RoomControllerTest extends TestCase
         $this->assertSame('Available', $room->fresh()->room_status);
     }
 
+    public function test_cleaning_room_can_be_marked_available_before_one_hour_and_new_checkout_cleans_again(): void
+    {
+        $admin = User::factory()->create(['role' => 'Admin']);
+        $room = Room::create([
+            'room_number' => '94',
+            'room_type' => 'Deluxe',
+            'room_status' => 'Cleaning',
+            'price_5_hours' => 100000,
+            'price_8_hours' => 150000,
+            'full_day_price' => 200000,
+        ]);
+        $customer = Customer::create([
+            'customer_name' => 'Tamu',
+            'phone_number' => '081234567890',
+            'email' => 'tamu94@gmail.com',
+        ]);
+        $now = Carbon::now('Asia/Jakarta');
+
+        $makeBooking = fn (string $code, Carbon $checkIn, Carbon $checkOut, string $status): Booking => Booking::create([
+            'room_id' => $room->id,
+            'customer_id' => $customer->id,
+            'booking_code' => $code,
+            'booking_type' => 'Full Day',
+            'check_in_time' => $checkIn,
+            'check_out_time' => $checkOut,
+            'booking_status' => $status,
+            'payment_method' => 'Cash',
+            'payment_status' => 'Paid',
+            'total_price' => 200000,
+        ]);
+
+        $makeBooking('KZN-CLEAN-1', $now->copy()->subHours(5), $now->copy()->subMinutes(10), 'Check-out');
+        $this->assertSame('Cleaning', $room->fresh()->computed_status);
+
+        $this->actingAs($admin)
+            ->patch(route('admin.status-kamar.update', $room), ['room_status' => 'Available'])
+            ->assertRedirect();
+
+        $room = $room->fresh();
+        $this->assertSame('Available', $room->room_status);
+        $this->assertNotNull($room->cleaning_finished_at);
+        $this->assertSame('Available', $room->computed_status);
+        $this->assertNull($room->cleaning_ends_at);
+
+        $this->travel(5)->minutes();
+        $makeBooking('KZN-CLEAN-2', Carbon::now('Asia/Jakarta')->subHours(5), Carbon::now('Asia/Jakarta')->subMinute(), 'Check-out');
+        $this->assertSame('Cleaning', $room->fresh()->computed_status);
+    }
+
     public function test_admin_can_early_checkout_occupied_room(): void
     {
         $admin = User::factory()->create(['role' => 'Admin']);

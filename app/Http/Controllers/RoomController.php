@@ -124,9 +124,13 @@ class RoomController extends Controller
                 ->with('success', 'Early check-out berhasil untuk Kamar '.$room->room_number.'. Kamar masuk status Cleaning selama 1 jam.');
         }
 
-        $room->update([
-            'room_status' => $requestedStatus,
-        ]);
+        $attributes = ['room_status' => $requestedStatus];
+
+        if ($requestedStatus === 'Available' && $room->cleaning_ends_at) {
+            $attributes['cleaning_finished_at'] = Carbon::now('Asia/Jakarta');
+        }
+
+        $room->update($attributes);
 
         $prefix = auth()->user()->role === 'Admin' ? 'admin' : 'receptionist';
 

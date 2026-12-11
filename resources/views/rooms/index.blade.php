@@ -185,6 +185,8 @@
                                                 $confirmMessage = count($siblingNumbers) > 0
                                                     ? 'Kamar akan dihapus tamu dan masuk status Cleaning. Seluruh kamar pada pesanan ini (Kamar '.$room->room_number.' & '.implode(', ', $siblingNumbers).') akan ditandai Check-out. Lanjutkan?'
                                                     : 'Kamar akan dihapus tamu dan masuk status Cleaning. Kamar '.$room->room_number.' akan ditandai Check-out. Lanjutkan?';
+                                            } elseif ($statusOption['value'] === 'Available' && $room->current_status === 'Cleaning' && $room->cleaning_ends_at) {
+                                                $confirmMessage = 'Kamar '.$room->room_number.' belum 1 jam sejak check-out (selesai otomatis pukul '.\Carbon\Carbon::parse($room->cleaning_ends_at)->format('H:i').'). Tandai selesai dibersihkan dan jadikan Tersedia?';
                                             } else {
                                                 $confirmMessage = 'Apakah Anda yakin ingin mengubah status kamar ini?';
                                             }

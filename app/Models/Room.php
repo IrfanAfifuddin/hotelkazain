@@ -16,10 +16,12 @@ class Room extends Model
         'price_5_hours',
         'price_8_hours',
         'full_day_price',
+        'cleaning_finished_at',
     ];
 
     protected $casts = [
         'room_status' => 'string',
+        'cleaning_finished_at' => 'datetime',
     ];
 
     public function bookings(): HasMany
@@ -55,18 +57,9 @@ class Room extends Model
      */
     public function getComputedStatusAttribute(): string
     {
-        $now = Carbon::now('Asia/Jakarta');
-
-        // 2. Check for recent checkout (automatic Cleaning)
-        // Cleaning takes precedence over manual 'Available' status
-        $recentBooking = $this->bookingsIncludingPivot()
-            ->whereIn('booking_status', ['Confirmed', 'Check-in', 'Check-out'])
-            ->where('check_out_time', '<=', $now)
-            ->where('check_out_time', '>', $now->copy()->subHour())
-            ->latest('check_out_time')
-            ->first();
-
-        if ($recentBooking) {
+        // Cleaning takes precedence over manual 'Available' status,
+        // unless staff marked cleaning finished after the checkout.
+        if ($this->getRecentCheckoutBooking()) {
             return 'Cleaning';
         }
 
@@ -89,6 +82,20 @@ class Room extends Model
      */
     public function getCleaningEndsAtAttribute(): ?Carbon
     {
+        $recentBooking = $this->getRecentCheckoutBooking();
+
+        if ($recentBooking) {
+            return Carbon::parse($recentBooking->check_out_time, 'Asia/Jakarta')->addHour();
+        }
+
+        return null;
+    }
+
+    /**
+     * Booking yang check-out dalam 1 jam terakhir dan cleaningnya belum ditandai selesai.
+     */
+    private function getRecentCheckoutBooking(): ?Booking
+    {
         $now = Carbon::now('Asia/Jakarta');
 
         $recentBooking = $this->bookingsIncludingPivot()
@@ -98,11 +105,13 @@ class Room extends Model
             ->latest('check_out_time')
             ->first();
 
-        if ($recentBooking) {
-            return Carbon::parse($recentBooking->check_out_time, 'Asia/Jakarta')->addHour();
+        if ($recentBooking
+            && $this->cleaning_finished_at
+            && $this->cleaning_finished_at->greaterThanOrEqualTo($recentBooking->check_out_time)) {
+            return null;
         }
 
-        return null;
+        return $recentBooking;
     }
 
     /**
