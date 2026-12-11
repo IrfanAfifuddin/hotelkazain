@@ -186,12 +186,47 @@
                 return valid;
             }
 
+            // Simpan isian data diri sementara agar tidak hilang saat kembali ke cek ketersediaan
+            const DRAFT_KEY = 'kazain_checkout_draft';
+            const SUBMITTED_KEY = 'kazain_checkout_submitted';
+            const draftFields = Object.keys(rules);
+            const readDraft = () => {
+                try {
+                    return JSON.parse(sessionStorage.getItem(DRAFT_KEY)) || {};
+                } catch (e) {
+                    return {};
+                }
+            };
+            const saveDraft = () => {
+                try {
+                    const draft = {};
+                    draftFields.forEach((name) => { draft[name] = form.elements[name].value; });
+                    sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+                } catch (e) {}
+            };
+            const savedDraft = readDraft();
+            draftFields.forEach((name) => {
+                if (typeof savedDraft[name] === 'string') {
+                    form.elements[name].value = savedDraft[name];
+                }
+            });
+
             Object.keys(rules).forEach((name) => {
                 form.elements[name].addEventListener('blur', () => { touched[name] = true; validate(); });
-                form.elements[name].addEventListener('input', () => validate());
+                form.elements[name].addEventListener('input', () => { saveDraft(); validate(); });
             });
             form.addEventListener('change', () => validate());
             validate();
+
+            // Halaman dipulihkan dari cache browser (tombol kembali) setelah booking dibuat:
+            // muat ulang agar form tidak bisa dikirim dua kali.
+            try { sessionStorage.removeItem(SUBMITTED_KEY); } catch (e) {}
+            window.addEventListener('pageshow', (event) => {
+                if (event.persisted && sessionStorage.getItem(SUBMITTED_KEY)) {
+                    sessionStorage.removeItem(SUBMITTED_KEY);
+                    window.location.href = `${AVAILABILITY_URL}?${query}`;
+                }
+            });
 
             // ---------- Submit ----------
             form.addEventListener('submit', async (e) => {
@@ -231,7 +266,11 @@
                         throw new Error(validationMessages.join(' ') || result.message || 'Booking gagal dibuat.');
                     }
 
-                    window.location.assign(result.data.payment.redirect_url);
+                    try {
+                        sessionStorage.removeItem(DRAFT_KEY);
+                        sessionStorage.setItem(SUBMITTED_KEY, '1');
+                    } catch (e) {}
+                    window.location.replace(result.data.payment.redirect_url);
                 } catch (error) {
                     serverError.textContent = error.message || 'Booking gagal dibuat. Silakan coba kembali.';
                     serverError.classList.remove('hidden');
