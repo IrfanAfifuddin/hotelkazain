@@ -246,13 +246,11 @@ class BookingController extends Controller
 
         $booking = DB::transaction(function () use ($request, $checkIn, $checkOut, $roomIds) {
             // Simpan / Buat Data Customer
-            $customer = Customer::updateOrCreate(
-                ['email' => $request->email],
-                [
-                    'customer_name' => $request->customer_name,
-                    'phone_number' => $request->phone_number,
-                ]
-            );
+            $customer = Customer::create([
+                'email' => $request->email,
+                'customer_name' => $request->customer_name,
+                'phone_number' => $request->phone_number,
+            ]);
 
             // Fetch semua kamar dan hitung total harga
             $rooms = Room::whereIn('id', $roomIds)->get();

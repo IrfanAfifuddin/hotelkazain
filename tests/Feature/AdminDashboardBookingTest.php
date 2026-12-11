@@ -187,7 +187,7 @@ class AdminDashboardBookingTest extends TestCase
         $this->assertEquals('Occupied', $this->room1->room_status);
     }
 
-    public function test_customer_record_not_duplicated_when_phone_already_exists(): void
+    public function test_new_booking_with_same_email_keeps_previous_customer_name(): void
     {
         $existingCustomer = Customer::create([
             'customer_name' => 'Pelanggan Lama',
@@ -195,28 +195,27 @@ class AdminDashboardBookingTest extends TestCase
             'email' => 'lama@gmail.com',
         ]);
 
-        $payload = [
-            'customer_name' => 'Pelanggan Lama Updated',
-            'phone_number' => '081122334455',
-            'email' => 'lama@gmail.com',
-            'room_ids' => [$this->room1->id],
-            'booking_type' => 'Full Day',
-            'check_in_time' => now('Asia/Jakarta')->addHour()->format('Y-m-d H:i:s'),
-            'booking_status' => 'Confirmed',
-            'payment_method' => 'Cash',
-        ];
-
         $response = $this->actingAs($this->admin)
-            ->postJson(route('admin.pemesanan.store'), $payload);
+            ->postJson(route('admin.pemesanan.store'), [
+                'customer_name' => 'Pelanggan Baru',
+                'phone_number' => '081199887766',
+                'email' => 'lama@gmail.com',
+                'room_ids' => [$this->room1->id],
+                'booking_type' => 'Full Day',
+                'check_in_time' => now('Asia/Jakarta')->addHour()->format('Y-m-d H:i:s'),
+                'booking_status' => 'Confirmed',
+                'payment_method' => 'Cash',
+            ]);
 
         $response->assertStatus(201);
 
-        // Jumlah customer dengan nomor telepon tersebut tetap 1
-        $this->assertEquals(1, Customer::where('phone_number', '081122334455')->count());
-        $this->assertDatabaseHas('bookings', [
-            'customer_id' => $existingCustomer->id,
-            'total_price' => 350000,
+        $this->assertSame('Pelanggan Lama', $existingCustomer->fresh()->customer_name);
+        $this->assertSame('081122334455', $existingCustomer->fresh()->phone_number);
+        $this->assertDatabaseHas('customers', [
+            'customer_name' => 'Pelanggan Baru',
+            'email' => 'lama@gmail.com',
         ]);
+        $this->assertEquals(2, Customer::where('email', 'lama@gmail.com')->count());
     }
 
     public function test_admin_cannot_create_booking_with_qris(): void

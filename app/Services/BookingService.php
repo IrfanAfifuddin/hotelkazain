@@ -110,13 +110,11 @@ class BookingService
                 }
             }
 
-            $customer = Customer::query()->updateOrCreate(
-                ['email' => $data['email']],
-                [
-                    'customer_name' => $data['customer_name'],
-                    'phone_number' => $data['phone_number'],
-                ],
-            );
+            $customer = Customer::query()->create([
+                'email' => $data['email'],
+                'customer_name' => $data['customer_name'],
+                'phone_number' => $data['phone_number'],
+            ]);
 
             // Calculate total price from all rooms
             $totalPrice = 0;
