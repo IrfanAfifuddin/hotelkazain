@@ -83,6 +83,7 @@ class PaymentService
                     ],
                     'callbacks' => [
                         'finish' => route('customer.success', ['order_id' => $orderId]),
+                        'error' => route('customer.success', ['order_id' => $orderId]),
                     ],
                 ])
                 ->throw();

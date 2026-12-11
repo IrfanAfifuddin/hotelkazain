@@ -134,6 +134,23 @@ class CustomerPaymentTest extends TestCase
         Mail::assertSent(PaymentConfirmationMail::class);
     }
 
+    public function test_expired_booking_success_page_shows_failure_without_calling_midtrans(): void
+    {
+        $booking = $this->createPendingBooking();
+        $booking->forceFill([
+            'booking_status' => 'Expired',
+            'payment_status' => 'Expired',
+        ])->save();
+        Http::preventStrayRequests();
+
+        $response = $this->get('/success?order_id='.$booking->midtrans_order_id);
+
+        $response->assertOk()
+            ->assertSeeText('Pembayaran Tidak Berhasil')
+            ->assertSeeText('Cek Ketersediaan Kamar')
+            ->assertDontSeeText($booking->booking_code);
+    }
+
     public function test_pending_success_callback_does_not_reveal_booking_code(): void
     {
         $booking = $this->createPendingBooking();

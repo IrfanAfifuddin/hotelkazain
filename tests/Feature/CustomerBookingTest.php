@@ -95,6 +95,8 @@ class CustomerBookingTest extends TestCase
         Http::assertSent(fn (Request $request): bool => $request->url() === 'https://app.sandbox.midtrans.com/snap/v1/transactions'
             && $request['transaction_details']['gross_amount'] === 300000
             && $request['enabled_payments'] === ['bank_transfer']
+            && $request['callbacks']['finish'] === route('customer.success', ['order_id' => $booking->midtrans_order_id])
+            && $request['callbacks']['error'] === route('customer.success', ['order_id' => $booking->midtrans_order_id])
             && $request['transaction_details']['order_id'] === $booking->midtrans_order_id);
     }
 
