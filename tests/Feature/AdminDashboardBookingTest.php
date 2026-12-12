@@ -79,6 +79,37 @@ class AdminDashboardBookingTest extends TestCase
         ])->rooms()->attach($this->room2->id, ['price' => 150000]);
     }
 
+    public function test_booking_list_shows_refund_badge_and_admin_can_complete_refund(): void
+    {
+        $booking = Booking::query()->where('booking_code', 'KZN-EXISTING')->firstOrFail();
+        $booking->forceFill(['needs_refund' => true])->save();
+
+        $this->actingAs($this->admin)->get(route('admin.pemesanan.index'))
+            ->assertOk()
+            ->assertSeeText('Perlu refund')
+            ->assertSeeText('Refund selesai');
+
+        $this->actingAs($this->admin)
+            ->patch(route('admin.pemesanan.refund-completed', $booking))
+            ->assertRedirect(route('admin.pemesanan.index'));
+
+        $booking->refresh();
+        $this->assertFalse($booking->needs_refund);
+        $this->assertNotNull($booking->refund_completed_at);
+    }
+
+    public function test_receptionist_cannot_complete_refund(): void
+    {
+        $booking = Booking::query()->where('booking_code', 'KZN-EXISTING')->firstOrFail();
+        $booking->forceFill(['needs_refund' => true])->save();
+
+        $this->actingAs($this->receptionist)
+            ->patch(route('admin.pemesanan.refund-completed', $booking))
+            ->assertForbidden();
+
+        $this->assertTrue($booking->fresh()->needs_refund);
+    }
+
     public function test_admin_dashboard_displays_tambah_pemesanan_button_and_modal(): void
     {
         $response = $this->actingAs($this->admin)->get(route('admin.dashboard'));

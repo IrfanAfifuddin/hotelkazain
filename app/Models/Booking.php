@@ -33,9 +33,13 @@ class Booking extends Model
         'source',
         'payment_expires_at',
         'number_of_guests',
+        'needs_refund',
+        'refund_completed_at',
     ];
 
     protected $casts = [
+        'needs_refund' => 'boolean',
+        'refund_completed_at' => 'datetime',
         'check_in_time' => 'datetime',
         'check_out_time' => 'datetime',
         'payment_time' => 'datetime',

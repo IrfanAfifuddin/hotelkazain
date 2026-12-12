@@ -23,6 +23,7 @@ Route::middleware(['auth', 'role:Admin', 'prevent-back-history'])->group(functio
     Route::get('/pemesanan/{booking}/edit', [BookingController::class, 'edit'])->name('admin.pemesanan.edit');
     Route::put('/pemesanan/{booking}', [BookingController::class, 'update'])->name('admin.pemesanan.update');
     Route::delete('/pemesanan/{booking}', [BookingController::class, 'destroy'])->name('admin.pemesanan.destroy');
+    Route::patch('/pemesanan/{booking}/refund-selesai', [BookingController::class, 'completeRefund'])->name('admin.pemesanan.refund-completed');
     Route::get('/pemesanan/{booking}/extend', [BookingExtensionController::class, 'create'])->name('admin.pemesanan.extend.create');
     Route::post('/pemesanan/{booking}/extend', [BookingExtensionController::class, 'store'])->name('admin.pemesanan.extend.store');
 

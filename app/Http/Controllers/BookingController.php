@@ -72,6 +72,7 @@ class BookingController extends Controller
                     'room_type' => $b->room->room_type ?? '-',
                     'booking_type' => $b->booking_type,
                     'booking_status' => $b->booking_status,
+                    'needs_refund' => (bool) $b->needs_refund,
                     'payment_method' => $b->payment_method ?? 'Belum ada data',
                     'payment_status' => $b->payment_status ?? 'Pending',
                     'total_price' => $b->total_price,
@@ -519,6 +520,19 @@ class BookingController extends Controller
         }
 
         return $checkOut->setTime(12, 0);
+    }
+
+    /**
+     * Tandai refund pemesanan sudah selesai.
+     */
+    public function completeRefund(Booking $booking)
+    {
+        $booking->forceFill([
+            'needs_refund' => false,
+            'refund_completed_at' => now(),
+        ])->save();
+
+        return redirect()->route('admin.pemesanan.index')->with('success', 'Refund ditandai selesai.');
     }
 
     /**

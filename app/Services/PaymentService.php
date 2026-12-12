@@ -326,6 +326,7 @@ class PaymentService
                 || ($transactionStatus === 'capture' && $fraudStatus === 'accept');
 
             if ($isPaid && in_array($booking->payment_status, ['Expired', 'Failed'], true)) {
+                $this->flagForRefund($booking);
                 Log::warning('Midtrans payment received for a booking that is no longer payable. Manual refund may be required.', [
                     'booking_id' => $booking->id,
                     'order_id' => $orderId,
@@ -338,7 +339,23 @@ class PaymentService
                 return $booking->load(['customer', 'rooms']);
             }
 
-            if ($isPaid) {
+            if ($isPaid && $booking->isPaymentOverdue() && $this->hasRoomConflict($booking)) {
+                $booking->forceFill([
+                    'payment_status' => 'Expired',
+                    'booking_status' => 'Expired',
+                    'midtrans_transaction_id' => $status['transaction_id'] ?? null,
+                    'midtrans_transaction_status' => $transactionStatus,
+                    'midtrans_fraud_status' => $fraudStatus,
+                ])->save();
+                $this->flagForRefund($booking);
+
+                Log::warning('Late Midtrans payment received but the room is already booked. Manual refund required.', [
+                    'booking_id' => $booking->id,
+                    'order_id' => $orderId,
+                    'midtrans_transaction_id' => $status['transaction_id'] ?? null,
+                    'gross_amount' => $grossAmount,
+                ]);
+            } elseif ($isPaid) {
                 $booking->forceFill([
                     'payment_status' => 'Paid',
                     'booking_status' => 'Confirmed',
@@ -369,6 +386,27 @@ class PaymentService
 
             return $booking->fresh(['customer', 'rooms']);
         }, 3);
+    }
+
+    private function flagForRefund(Booking $booking): void
+    {
+        if ($booking->refund_completed_at === null && ! $booking->needs_refund) {
+            $booking->forceFill(['needs_refund' => true])->save();
+        }
+    }
+
+    private function hasRoomConflict(Booking $booking): bool
+    {
+        $booking->loadMissing('rooms');
+        $roomIds = array_values(array_filter([$booking->room_id, ...$booking->rooms->pluck('id')->all()]));
+
+        if ($roomIds === [] || $booking->check_in_time === null || $booking->check_out_time === null) {
+            return false;
+        }
+
+        $taken = Booking::overlappingRoomIds($booking->check_in_time, $booking->check_out_time, $booking->id);
+
+        return array_intersect($roomIds, $taken) !== [];
     }
 
     private function serverKey(): string

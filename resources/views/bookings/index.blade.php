@@ -294,6 +294,18 @@
                                         {{ $b->payment_status ?? 'Pending' }}
                                     </span>
                                 </div>
+                                @if ($b->needs_refund)
+                                    <div class="mt-1.5 flex items-center gap-1.5">
+                                        <span class="inline-flex items-center rounded-full bg-rose-100 px-2 py-1 text-[10px] font-semibold text-rose-800">Perlu refund</span>
+                                        @if ($isAdmin)
+                                            <form method="POST" action="{{ route('admin.pemesanan.refund-completed', $b) }}" onsubmit="return confirm('Tandai refund untuk {{ $b->booking_code }} sudah selesai?')">
+                                                @csrf
+                                                @method('PATCH')
+                                                <button type="submit" class="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700 transition hover:bg-emerald-100">Refund selesai</button>
+                                            </form>
+                                        @endif
+                                    </div>
+                                @endif
                             </td>
 
 <td class="whitespace-nowrap px-6 py-4 font-semibold text-kazain-text">Rp {{ number_format($b->total_price, 0, ',', '.') }}</td>
@@ -667,6 +679,7 @@
                     <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${statusColor}">
                         ${b.booking_status}
                     </span>
+                    ${b.needs_refund ? '<span class="inline-flex items-center rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-semibold text-rose-800">Perlu refund</span>' : ''}
                 </div>
 
                 <div class="grid grid-cols-2 gap-2 text-kazain-muted">

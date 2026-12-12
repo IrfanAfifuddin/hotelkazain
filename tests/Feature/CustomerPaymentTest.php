@@ -334,6 +334,58 @@ class CustomerPaymentTest extends TestCase
         Log::shouldHaveReceived('warning')->once();
     }
 
+    public function test_settlement_notification_for_expired_booking_flags_refund_once_and_not_after_refund_completed(): void
+    {
+        $booking = $this->createPendingBooking();
+        $booking->forceFill(['booking_status' => 'Expired', 'payment_status' => 'Expired'])->save();
+        Mail::fake();
+
+        $this->postJson('/payments/midtrans/notifications', $this->notificationFor($booking, 'settlement'))->assertOk();
+        $this->assertTrue($booking->fresh()->needs_refund);
+
+        $booking->forceFill(['needs_refund' => false, 'refund_completed_at' => now()])->save();
+
+        $this->postJson('/payments/midtrans/notifications', $this->notificationFor($booking, 'settlement'))->assertOk();
+        $this->assertFalse($booking->fresh()->needs_refund);
+    }
+
+    public function test_late_settlement_with_free_room_becomes_paid(): void
+    {
+        $booking = $this->makeOverdue($this->createPendingBooking());
+        Mail::fake();
+
+        $this->postJson('/payments/midtrans/notifications', $this->notificationFor($booking, 'settlement'))->assertOk();
+
+        $this->assertDatabaseHas('bookings', ['id' => $booking->id, 'payment_status' => 'Paid', 'booking_status' => 'Confirmed', 'needs_refund' => false]);
+    }
+
+    public function test_late_settlement_with_room_taken_by_another_booking_expires_and_needs_refund(): void
+    {
+        $booking = $this->makeOverdue($this->createPendingBooking());
+        $other = Customer::create(['customer_name' => 'Budi', 'phone_number' => '081234567891', 'email' => 'budi@gmail.com']);
+        Booking::create([
+            'room_id' => $booking->room_id,
+            'customer_id' => $other->id,
+            'booking_code' => 'KZN-654321',
+            'booking_type' => 'Full Day',
+            'check_in_time' => $booking->check_in_time,
+            'check_out_time' => $booking->check_out_time,
+            'booking_status' => 'Confirmed',
+            'payment_method' => 'Cash',
+            'payment_status' => 'Paid',
+            'total_price' => 350000,
+            'source' => 'Offline',
+        ]);
+        Mail::fake();
+        Log::spy();
+
+        $this->postJson('/payments/midtrans/notifications', $this->notificationFor($booking, 'settlement'))->assertOk();
+
+        $this->assertDatabaseHas('bookings', ['id' => $booking->id, 'payment_status' => 'Expired', 'booking_status' => 'Expired', 'needs_refund' => true]);
+        Mail::assertNotSent(PaymentConfirmationMail::class);
+        Log::shouldHaveReceived('warning')->once();
+    }
+
     public function test_snap_expiry_payload_matches_payment_expires_at(): void
     {
         $room = Room::create([
