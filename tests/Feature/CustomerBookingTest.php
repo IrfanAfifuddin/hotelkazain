@@ -101,6 +101,39 @@ class CustomerBookingTest extends TestCase
             && $request['transaction_details']['order_id'] === $booking->midtrans_order_id);
     }
 
+    public function test_customer_booking_rejects_check_in_less_than_thirty_minutes_away(): void
+    {
+        $this->travelTo(now()->setDate(2026, 10, 15)->setTime(10, 0));
+        Http::preventStrayRequests();
+        $room = $this->createRoom('110', 'King');
+
+        $this->postJson('/bookings', $this->bookingPayload($room, [
+            'booking_type' => 'Short Time 5 Jam',
+            'duration_hours' => 5,
+            'check_in_date' => '2026-10-15',
+            'check_in_time' => '10:20',
+        ]))->assertUnprocessable()->assertJsonValidationErrors('check_in_time');
+
+        $this->assertDatabaseCount('bookings', 0);
+    }
+
+    public function test_payment_deadline_is_twenty_minutes_when_check_in_is_far_enough(): void
+    {
+        $this->travelTo(now()->setDate(2026, 10, 15)->setTime(10, 0));
+        $this->fakeMidtransPayment();
+        $room = $this->createRoom('111', 'King');
+
+        $this->postJson('/bookings', $this->bookingPayload($room, [
+            'booking_type' => 'Short Time 5 Jam',
+            'duration_hours' => 5,
+            'check_in_date' => '2026-10-15',
+            'check_in_time' => '10:30',
+        ]))->assertCreated();
+
+        $booking = Booking::query()->firstOrFail();
+        $this->assertTrue($booking->payment_expires_at->equalTo(now()->addMinutes(20)));
+    }
+
     public function test_customer_cannot_create_booking_with_qris(): void
     {
         $this->travelTo(now()->setDate(2026, 10, 15)->setTime(10, 0));

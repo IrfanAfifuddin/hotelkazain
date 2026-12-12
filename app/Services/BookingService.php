@@ -141,7 +141,7 @@ class BookingService
                 'booking_status' => 'Pending',
                 'payment_method' => $data['payment_method'],
                 'payment_status' => 'Pending',
-                'payment_expires_at' => now()->addMinutes(20),
+                'payment_expires_at' => now()->addMinutes(20)->min($checkIn),
                 'total_price' => $totalPrice,
                 'source' => 'Website',
                 'number_of_guests' => (int) ($data['number_of_guests'] ?? $data['guests'] ?? 1),

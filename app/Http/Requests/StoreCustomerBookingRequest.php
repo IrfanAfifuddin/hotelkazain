@@ -9,6 +9,8 @@ use Illuminate\Validation\Validator;
 
 class StoreCustomerBookingRequest extends FormRequest
 {
+    public const MINIMUM_MINUTES_BEFORE_CHECK_IN = 30;
+
     public function authorize(): bool
     {
         return true;
@@ -60,6 +62,12 @@ class StoreCustomerBookingRequest extends FormRequest
 
                 if ($checkIn->lessThanOrEqualTo(now())) {
                     $validator->errors()->add('check_in_time', 'Waktu check-in harus lebih dari waktu saat ini.');
+
+                    return;
+                }
+
+                if ($checkIn->lessThan(now()->addMinutes(self::MINIMUM_MINUTES_BEFORE_CHECK_IN))) {
+                    $validator->errors()->add('check_in_time', 'Waktu check-in minimal '.self::MINIMUM_MINUTES_BEFORE_CHECK_IN.' menit dari sekarang agar ada waktu untuk membayar.');
 
                     return;
                 }
