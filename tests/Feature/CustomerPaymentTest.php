@@ -386,6 +386,87 @@ class CustomerPaymentTest extends TestCase
         Log::shouldHaveReceived('warning')->once();
     }
 
+    public function test_status_endpoint_returns_pending_with_remaining_seconds_and_private_headers(): void
+    {
+        $booking = $this->createPendingBooking();
+
+        $response = $this->getJson('/payment/'.$booking->midtrans_order_id.'/status')->assertOk();
+
+        $response->assertJsonPath('payment_status', 'Pending')
+            ->assertJsonPath('room_label', 'King Bed · No. 07')
+            ->assertJsonStructure(['payment_status', 'remaining_seconds', 'room_label', 'payment_page_url']);
+        $this->assertGreaterThan(0, $response->json('remaining_seconds'));
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        $this->assertSame('same-origin', $response->headers->get('Referrer-Policy'));
+    }
+
+    public function test_status_endpoint_returns_404_for_unknown_order(): void
+    {
+        $this->getJson('/payment/KZN-PAY-unknown/status')->assertNotFound();
+    }
+
+    public function test_status_endpoint_expires_overdue_booking(): void
+    {
+        $booking = $this->makeOverdue($this->createPendingBooking());
+        Http::preventStrayRequests();
+        Http::fake([
+            $this->statusUrl($booking) => Http::response(['status_code' => '404'], 404),
+        ]);
+
+        $this->getJson('/payment/'.$booking->midtrans_order_id.'/status')
+            ->assertOk()
+            ->assertJsonPath('payment_status', 'Expired')
+            ->assertJsonPath('remaining_seconds', 0);
+    }
+
+    public function test_status_endpoint_never_exposes_personal_data(): void
+    {
+        foreach (['Pending', 'Paid', 'Expired', 'Failed'] as $index => $paymentStatus) {
+            $booking = $this->createPendingBooking('9'.$index);
+            $booking->forceFill([
+                'midtrans_order_id' => 'KZN-PAY-'.$paymentStatus,
+                'booking_code' => 'KZN-'.$paymentStatus,
+                'payment_status' => $paymentStatus,
+            ])->save();
+
+            $body = $this->getJson('/payment/KZN-PAY-'.$paymentStatus.'/status')->assertOk()->getContent();
+
+            $this->assertStringNotContainsString('Andi', $body);
+            $this->assertStringNotContainsString('andi@gmail.com', $body);
+            $this->assertStringNotContainsString('081234567890', $body);
+            $this->assertStringNotContainsString('KZN-'.$paymentStatus, str_replace('KZN-PAY-'.$paymentStatus, '', $body));
+        }
+    }
+
+    public function test_status_endpoint_is_throttled(): void
+    {
+        $booking = $this->createPendingBooking();
+
+        for ($i = 0; $i < 30; $i++) {
+            $this->getJson('/payment/'.$booking->midtrans_order_id.'/status')->assertOk();
+        }
+
+        $this->getJson('/payment/'.$booking->midtrans_order_id.'/status')->assertStatus(429);
+    }
+
+    public function test_payment_page_is_private_and_has_share_buttons(): void
+    {
+        $booking = $this->createPendingBooking();
+
+        $response = $this->get('/payment/'.$booking->midtrans_order_id)->assertOk()
+            ->assertSee('copyLinkButton', false)
+            ->assertSee('wa.me', false);
+
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        $this->assertSame('same-origin', $response->headers->get('Referrer-Policy'));
+    }
+
+    public function test_banner_is_included_on_home_and_availability_pages(): void
+    {
+        $this->get('/')->assertOk()->assertSee('pendingOrderBanner', false);
+        $this->get('/availability')->assertOk()->assertSee('pendingOrderBanner', false);
+    }
+
     public function test_snap_expiry_payload_matches_payment_expires_at(): void
     {
         $room = Room::create([

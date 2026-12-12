@@ -93,6 +93,7 @@
 @endphp
 
 @section('content')
+    @include('customer.partials.pending-order-banner')
 
     {{-- ===================== HERO (satu foto) ===================== --}}
     <section class="relative -mt-16 sm:-mt-20 h-[620px] sm:h-[680px] bg-ink overflow-hidden">

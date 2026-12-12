@@ -133,10 +133,37 @@
                     <p class="px-6 py-4 bg-sand rounded-2xl text-center text-[15px] text-gray-700">
                         Setelah pembayaran diterima, Anda akan diarahkan ke halaman konfirmasi dan kode booking dikirim ke email Anda.
                     </p>
+
+                    <div class="flex flex-col sm:flex-row gap-3">
+                        <button type="button" id="copyLinkButton" class="flex-1 py-3 rounded-full border border-gray-300 bg-white text-sm font-semibold text-gray-900 hover:bg-gray-50 transition">Salin link pembayaran</button>
+                        <a id="whatsappLink" target="_blank" rel="noopener noreferrer"
+                           href="https://wa.me/?text={{ rawurlencode('Link pembayaran Kazain Hotel: '.route('customer.payment.redirect', $booking->midtrans_order_id)) }}"
+                           class="flex-1 py-3 rounded-full border border-gray-300 bg-white text-center text-sm font-semibold text-gray-900 hover:bg-gray-50 transition">Kirim ke WhatsApp</a>
+                    </div>
+                    @push('scripts')
+                        <script>
+                            document.getElementById('copyLinkButton')?.addEventListener('click', async (event) => {
+                                try {
+                                    await navigator.clipboard.writeText(window.location.href);
+                                    event.target.textContent = 'Link tersalin';
+                                } catch (e) {
+                                    window.prompt('Salin link ini:', window.location.href);
+                                }
+                            });
+                        </script>
+                    @endpush
                 @endif
         </div>
     </div>
 @endsection
+
+@if (! $isPending)
+    @push('scripts')
+        <script>
+            try { localStorage.removeItem('kazain_pending_order'); } catch (e) {}
+        </script>
+    @endpush
+@endif
 
 @if ($isPending && $expiresAt)
     @push('scripts')

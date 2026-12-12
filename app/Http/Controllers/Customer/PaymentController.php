@@ -15,7 +15,7 @@ use UnexpectedValueException;
 
 class PaymentController extends Controller
 {
-    public function indexRedirect(Booking $booking, PaymentService $paymentService): View
+    public function indexRedirect(Booking $booking, PaymentService $paymentService): Response
     {
         $paymentStatusUnavailable = false;
 
@@ -28,10 +28,42 @@ class PaymentController extends Controller
 
         $booking->load(['customer', 'rooms']);
 
-        return view('customer.payment', [
+        return response()->view('customer.payment', [
             'booking' => $booking,
             'paymentStatusUnavailable' => $paymentStatusUnavailable,
-        ]);
+        ])->withHeaders($this->privateHeaders());
+    }
+
+    public function status(Booking $booking, PaymentService $paymentService): JsonResponse
+    {
+        try {
+            $booking = $paymentService->expireIfOverdue($booking);
+        } catch (PaymentGatewayException $exception) {
+            report($exception);
+        }
+
+        $booking->loadMissing('room');
+        $isPending = $booking->payment_status === 'Pending' && $booking->midtrans_redirect_url;
+
+        return response()->json([
+            'payment_status' => $booking->payment_status,
+            'remaining_seconds' => $isPending && $booking->payment_expires_at
+                ? max(0, (int) now()->diffInSeconds($booking->payment_expires_at, false))
+                : 0,
+            'room_label' => $booking->room ? $booking->room->room_type.' Bed · No. '.$booking->room->room_number : null,
+            'payment_page_url' => route('customer.payment.redirect', $booking->midtrans_order_id),
+        ])->withHeaders($this->privateHeaders());
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function privateHeaders(): array
+    {
+        return [
+            'Cache-Control' => 'no-store, private',
+            'Referrer-Policy' => 'same-origin',
+        ];
     }
 
     public function notification(

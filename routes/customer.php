@@ -15,6 +15,10 @@ Route::get('/success', [PaymentController::class, 'success'])->name('customer.su
 // Payment page — redirect flow (midtrans_order_id route binding)
 Route::get('/payment/{booking:midtrans_order_id}', [PaymentController::class, 'indexRedirect'])->name('customer.payment.redirect');
 
+Route::get('/payment/{booking:midtrans_order_id}/status', [PaymentController::class, 'status'])
+    ->middleware('throttle:30,1')
+    ->name('customer.payment.status');
+
 // Canonical Midtrans notification endpoint (used by Midtrans dashboard config)
 Route::post('/payments/midtrans/notifications', [PaymentController::class, 'notification'])
     ->name('customer.payments.midtrans.notification')

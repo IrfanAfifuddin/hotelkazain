@@ -19,6 +19,14 @@
 
 @section('title', $paymentPending ? 'Menunggu Pembayaran' : 'Status Pemesanan')
 
+@if (! $paymentPending)
+    @push('scripts')
+        <script>
+            try { localStorage.removeItem('kazain_pending_order'); } catch (e) {}
+        </script>
+    @endpush
+@endif
+
 @section('content')
     <div class="max-w-xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
 

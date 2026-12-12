@@ -270,6 +270,10 @@
                         sessionStorage.removeItem(DRAFT_KEY);
                         sessionStorage.setItem(SUBMITTED_KEY, '1');
                     } catch (e) {}
+                    try {
+                        const pageUrl = new URL(result.data.payment.payment_page_url, window.location.origin);
+                        localStorage.setItem('kazain_pending_order', pageUrl.pathname.split('/').filter(Boolean).pop());
+                    } catch (e) {}
                     window.location.replace(result.data.payment.payment_page_url);
                 } catch (error) {
                     serverError.textContent = error.message || 'Booking gagal dibuat. Silakan coba kembali.';
