@@ -9,6 +9,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use UnexpectedValueException;
 
@@ -79,7 +80,7 @@ class PaymentService
                     'expiry' => [
                         'start_time' => $booking->created_at->format('Y-m-d H:i:s O'),
                         'unit' => 'minute',
-                        'duration' => max(1, (int) now()->diffInMinutes($expiry)),
+                        'duration' => max(1, (int) round($booking->created_at->diffInMinutes($expiry))),
                     ],
                     'callbacks' => [
                         'finish' => route('customer.success', ['order_id' => $orderId]),
@@ -148,6 +149,70 @@ class PaymentService
 
     public function refreshStatus(Booking $booking): Booking
     {
+        $status = $this->requestStatus($booking);
+
+        if ($status === null) {
+            throw new PaymentGatewayException(
+                'Midtrans has no transaction for this order yet.',
+                transactionMayExist: true,
+            );
+        }
+
+        return $this->applyStatus($status);
+    }
+
+    /**
+     * Resolve a pending booking whose payment deadline has passed, based on the Midtrans state.
+     *
+     * @throws PaymentGatewayException when Midtrans cannot be reached or gives an unusable answer;
+     *                                 the booking status is left untouched in that case.
+     */
+    public function expireIfOverdue(Booking $booking): Booking
+    {
+        if (! $booking->isPaymentOverdue()) {
+            return $booking;
+        }
+
+        $orderId = $booking->midtrans_order_id;
+
+        if (! is_string($orderId) || $orderId === '') {
+            return $this->markExpired($booking);
+        }
+
+        $status = $this->requestStatus($booking);
+
+        if ($status === null) {
+            return $this->markExpired($booking);
+        }
+
+        if (($status['transaction_status'] ?? null) === 'pending') {
+            if ($this->requestExpire($orderId)) {
+                return $this->markExpired($booking);
+            }
+
+            // Expire was refused (e.g. 412 because the customer just paid): check again before deciding.
+            $status = $this->requestStatus($booking);
+
+            if ($status === null) {
+                return $this->markExpired($booking);
+            }
+
+            if (($status['transaction_status'] ?? null) === 'pending') {
+                throw new PaymentGatewayException(
+                    'Midtrans could not expire the pending transaction.',
+                    transactionMayExist: true,
+                );
+            }
+        }
+
+        return $this->applyStatus($status);
+    }
+
+    /**
+     * @return array<string, mixed>|null null when Midtrans has no transaction for the order (404)
+     */
+    private function requestStatus(Booking $booking): ?array
+    {
         $serverKey = $this->serverKey();
         $orderId = $booking->midtrans_order_id;
 
@@ -160,13 +225,25 @@ class PaymentService
                 ->acceptJson()
                 ->connectTimeout(5)
                 ->timeout(10)
-                ->get($this->apiBaseUrl().'/v2/'.rawurlencode($orderId).'/status')
-                ->throw();
-        } catch (ConnectionException|RequestException $exception) {
+                ->get($this->apiBaseUrl().'/v2/'.rawurlencode($orderId).'/status');
+        } catch (ConnectionException $exception) {
             throw new PaymentGatewayException(
                 'Midtrans could not verify the payment status.',
                 transactionMayExist: true,
                 previous: $exception,
+            );
+        }
+
+        // Midtrans may report "transaction doesn't exist" as HTTP 404 or as status_code 404 in a 200 body.
+        if ($response->status() === 404 || (string) $response->json('status_code') === '404') {
+            return null;
+        }
+
+        if ($response->failed()) {
+            throw new PaymentGatewayException(
+                'Midtrans could not verify the payment status.',
+                transactionMayExist: true,
+                previous: $response->toException(),
             );
         }
 
@@ -176,7 +253,45 @@ class PaymentService
             throw new PaymentGatewayException('Midtrans returned an invalid payment status response.');
         }
 
-        return $this->applyStatus($status);
+        return $status;
+    }
+
+    private function requestExpire(string $orderId): bool
+    {
+        try {
+            $response = Http::withBasicAuth($this->serverKey(), '')
+                ->acceptJson()
+                ->connectTimeout(5)
+                ->timeout(10)
+                ->post($this->apiBaseUrl().'/v2/'.rawurlencode($orderId).'/expire');
+        } catch (ConnectionException $exception) {
+            throw new PaymentGatewayException(
+                'Midtrans could not expire the transaction.',
+                transactionMayExist: true,
+                previous: $exception,
+            );
+        }
+
+        return $response->successful() && $response->json('transaction_status') === 'expire';
+    }
+
+    private function markExpired(Booking $booking): Booking
+    {
+        return DB::transaction(function () use ($booking): Booking {
+            $locked = Booking::query()
+                ->whereKey($booking->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($locked->payment_status === 'Pending') {
+                $locked->forceFill([
+                    'payment_status' => 'Expired',
+                    'booking_status' => 'Expired',
+                ])->save();
+            }
+
+            return $locked->load(['customer', 'rooms']);
+        }, 3);
     }
 
     private function applyStatus(array $status): Booking
@@ -211,6 +326,19 @@ class PaymentService
             $fraudStatus = $status['fraud_status'] ?? null;
             $isPaid = $transactionStatus === 'settlement'
                 || ($transactionStatus === 'capture' && $fraudStatus === 'accept');
+
+            if ($isPaid && in_array($booking->payment_status, ['Expired', 'Failed'], true)) {
+                Log::warning('Midtrans payment received for a booking that is no longer payable. Manual refund may be required.', [
+                    'booking_id' => $booking->id,
+                    'order_id' => $orderId,
+                    'booking_payment_status' => $booking->payment_status,
+                    'midtrans_transaction_status' => $transactionStatus,
+                    'midtrans_transaction_id' => $status['transaction_id'] ?? null,
+                    'gross_amount' => $grossAmount,
+                ]);
+
+                return $booking->load(['customer', 'rooms']);
+            }
 
             if ($isPaid) {
                 $booking->forceFill([

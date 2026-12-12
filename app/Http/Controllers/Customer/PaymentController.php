@@ -15,11 +15,23 @@ use UnexpectedValueException;
 
 class PaymentController extends Controller
 {
-    public function indexRedirect(Booking $booking): View
+    public function indexRedirect(Booking $booking, PaymentService $paymentService): View
     {
+        $paymentStatusUnavailable = false;
+
+        try {
+            $booking = $paymentService->expireIfOverdue($booking);
+        } catch (PaymentGatewayException $exception) {
+            report($exception);
+            $paymentStatusUnavailable = true;
+        }
+
         $booking->load(['customer', 'rooms']);
 
-        return view('customer.payment', ['booking' => $booking]);
+        return view('customer.payment', [
+            'booking' => $booking,
+            'paymentStatusUnavailable' => $paymentStatusUnavailable,
+        ]);
     }
 
     public function notification(
@@ -74,7 +86,9 @@ class PaymentController extends Controller
 
         if (! in_array($booking->payment_status, ['Paid', 'Expired', 'Failed'], true)) {
             try {
-                $booking = $paymentService->refreshStatus($booking);
+                $booking = $booking->isPaymentOverdue()
+                    ? $paymentService->expireIfOverdue($booking)
+                    : $paymentService->refreshStatus($booking);
             } catch (PaymentGatewayException $exception) {
                 report($exception);
                 $paymentStatusUnavailable = true;

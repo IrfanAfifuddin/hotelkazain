@@ -54,6 +54,13 @@ class Booking extends Model
         return $this->belongsTo(Customer::class);
     }
 
+    public function isPaymentOverdue(): bool
+    {
+        return $this->payment_status === 'Pending'
+            && $this->payment_expires_at !== null
+            && $this->payment_expires_at->lessThanOrEqualTo(now());
+    }
+
     public function scopeActiveOverlapping(Builder $query, CarbonInterface $start, CarbonInterface $end): void
     {
         $query

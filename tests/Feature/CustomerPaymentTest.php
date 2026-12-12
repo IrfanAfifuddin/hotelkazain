@@ -8,9 +8,12 @@ use App\Models\Customer;
 use App\Models\Room;
 use App\PaymentGatewayException;
 use App\Services\PaymentService;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
@@ -149,6 +152,194 @@ class CustomerPaymentTest extends TestCase
             ->assertSeeText('Pembayaran Tidak Berhasil')
             ->assertSeeText('Cek Ketersediaan Kamar')
             ->assertDontSeeText($booking->booking_code);
+    }
+
+    private function makeOverdue(Booking $booking): Booking
+    {
+        $booking->forceFill(['payment_expires_at' => now()->subMinutes(3)])->save();
+
+        return $booking;
+    }
+
+    private function statusUrl(Booking $booking): string
+    {
+        return 'https://api.sandbox.midtrans.com/v2/'.$booking->midtrans_order_id.'/status';
+    }
+
+    public function test_overdue_booking_paid_at_midtrans_becomes_paid(): void
+    {
+        $booking = $this->makeOverdue($this->createPendingBooking());
+        Mail::fake();
+        Http::preventStrayRequests();
+        Http::fake([
+            $this->statusUrl($booking) => Http::response([
+                'order_id' => $booking->midtrans_order_id,
+                'gross_amount' => '350000.00',
+                'transaction_status' => 'settlement',
+            ]),
+        ]);
+
+        $this->get('/success?order_id='.$booking->midtrans_order_id)->assertOk();
+
+        $this->assertDatabaseHas('bookings', ['id' => $booking->id, 'payment_status' => 'Paid', 'booking_status' => 'Confirmed']);
+    }
+
+    public function test_overdue_booking_with_http_404_becomes_expired(): void
+    {
+        $booking = $this->makeOverdue($this->createPendingBooking());
+        Http::preventStrayRequests();
+        Http::fake([
+            $this->statusUrl($booking) => Http::response(['status_code' => '404', 'status_message' => "Transaction doesn't exist."], 404),
+        ]);
+
+        $this->get('/success?order_id='.$booking->midtrans_order_id)
+            ->assertOk()
+            ->assertSeeText('Pembayaran Tidak Berhasil');
+
+        $this->assertDatabaseHas('bookings', ['id' => $booking->id, 'payment_status' => 'Expired', 'booking_status' => 'Expired']);
+    }
+
+    public function test_overdue_booking_with_404_in_response_body_becomes_expired(): void
+    {
+        $booking = $this->makeOverdue($this->createPendingBooking());
+        Http::preventStrayRequests();
+        Http::fake([
+            $this->statusUrl($booking) => Http::response(['status_code' => '404', 'status_message' => "Transaction doesn't exist."], 200),
+        ]);
+
+        $this->get('/payment/'.$booking->midtrans_order_id)->assertOk();
+
+        $this->assertDatabaseHas('bookings', ['id' => $booking->id, 'payment_status' => 'Expired']);
+    }
+
+    public function test_overdue_booking_pending_at_midtrans_is_expired_through_midtrans_api(): void
+    {
+        $booking = $this->makeOverdue($this->createPendingBooking());
+        Http::preventStrayRequests();
+        Http::fake([
+            $this->statusUrl($booking) => Http::response([
+                'order_id' => $booking->midtrans_order_id,
+                'gross_amount' => '350000.00',
+                'transaction_status' => 'pending',
+            ]),
+            'https://api.sandbox.midtrans.com/v2/'.$booking->midtrans_order_id.'/expire' => Http::response([
+                'status_code' => '407',
+                'transaction_status' => 'expire',
+            ]),
+        ]);
+
+        $this->get('/success?order_id='.$booking->midtrans_order_id)->assertOk();
+
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
+            && str_ends_with($request->url(), '/'.$booking->midtrans_order_id.'/expire'));
+        $this->assertDatabaseHas('bookings', ['id' => $booking->id, 'payment_status' => 'Expired']);
+    }
+
+    public function test_overdue_booking_paid_during_expire_race_becomes_paid(): void
+    {
+        $booking = $this->makeOverdue($this->createPendingBooking());
+        Mail::fake();
+        Http::preventStrayRequests();
+        Http::fake([
+            $this->statusUrl($booking) => Http::sequence()
+                ->push(['order_id' => $booking->midtrans_order_id, 'gross_amount' => '350000.00', 'transaction_status' => 'pending'])
+                ->push(['order_id' => $booking->midtrans_order_id, 'gross_amount' => '350000.00', 'transaction_status' => 'settlement']),
+            'https://api.sandbox.midtrans.com/v2/'.$booking->midtrans_order_id.'/expire' => Http::response(['status_code' => '412'], 412),
+        ]);
+
+        $this->get('/success?order_id='.$booking->midtrans_order_id)->assertOk();
+
+        $this->assertDatabaseHas('bookings', ['id' => $booking->id, 'payment_status' => 'Paid']);
+    }
+
+    public function test_overdue_booking_keeps_status_and_shows_notice_on_network_error(): void
+    {
+        $booking = $this->makeOverdue($this->createPendingBooking());
+        Http::preventStrayRequests();
+        Http::fake([
+            $this->statusUrl($booking) => Http::response('error', 500),
+        ]);
+
+        $this->get('/success?order_id='.$booking->midtrans_order_id)
+            ->assertOk()
+            ->assertSeeText('belum dapat diperiksa');
+
+        $this->assertDatabaseHas('bookings', ['id' => $booking->id, 'payment_status' => 'Pending', 'booking_status' => 'Pending']);
+    }
+
+    public function test_payment_page_shows_notice_and_keeps_status_on_connection_failure(): void
+    {
+        $booking = $this->makeOverdue($this->createPendingBooking());
+        Http::preventStrayRequests();
+        Http::fake([
+            $this->statusUrl($booking) => fn () => throw new ConnectionException('timeout'),
+        ]);
+
+        $this->get('/payment/'.$booking->midtrans_order_id)
+            ->assertOk()
+            ->assertSeeText('belum dapat diperiksa');
+
+        $this->assertDatabaseHas('bookings', ['id' => $booking->id, 'payment_status' => 'Pending']);
+    }
+
+    public function test_payment_page_has_disabled_on_timeout_pay_button_and_single_reload_guard(): void
+    {
+        $booking = $this->createPendingBooking();
+
+        $this->get('/payment/'.$booking->midtrans_order_id)
+            ->assertOk()
+            ->assertSee('id="payButton"', false)
+            ->assertSee('sessionStorage.getItem(reloadKey)', false)
+            ->assertSee('pointer-events-none', false);
+    }
+
+    public function test_settlement_notification_for_expired_booking_does_not_reactivate_it_and_is_logged(): void
+    {
+        $booking = $this->createPendingBooking();
+        $booking->forceFill(['booking_status' => 'Expired', 'payment_status' => 'Expired'])->save();
+        Mail::fake();
+        Log::spy();
+
+        $this->postJson('/payments/midtrans/notifications', $this->notificationFor($booking, 'settlement'))->assertOk();
+
+        $this->assertDatabaseHas('bookings', ['id' => $booking->id, 'booking_status' => 'Expired', 'payment_status' => 'Expired']);
+        Mail::assertNotSent(PaymentConfirmationMail::class);
+        Log::shouldHaveReceived('warning')->once();
+    }
+
+    public function test_snap_expiry_payload_matches_payment_expires_at(): void
+    {
+        $room = Room::create([
+            'room_number' => '08', 'room_type' => 'King', 'room_status' => 'Available',
+            'price_5_hours' => 150000, 'price_8_hours' => 200000, 'full_day_price' => 350000,
+        ]);
+        $customer = Customer::create(['customer_name' => 'Budi', 'phone_number' => '081234567891', 'email' => 'budi@gmail.com']);
+        $createdAt = now()->subMinutes(3);
+        $booking = Booking::create([
+            'room_id' => $room->id, 'customer_id' => $customer->id, 'booking_code' => 'KZN-777777',
+            'booking_type' => 'Full Day', 'check_in_time' => now()->addDay(), 'check_out_time' => now()->addDays(2),
+            'booking_status' => 'Pending', 'payment_method' => 'Virtual Account', 'payment_status' => 'Pending',
+            'payment_expires_at' => $createdAt->copy()->addMinutes(20), 'total_price' => 350000, 'source' => 'Website',
+        ]);
+        $booking->forceFill(['created_at' => $createdAt])->save();
+        $booking->rooms()->attach($room->id, ['price' => 350000]);
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://app.sandbox.midtrans.com/snap/v1/transactions' => Http::response(['token' => 't', 'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v2/vtweb/t']),
+        ]);
+
+        app(PaymentService::class)->createPayment($booking->fresh());
+
+        Http::assertSent(function (Request $request) use ($booking): bool {
+            $expiry = $request['expiry'] ?? null;
+
+            return is_array($expiry)
+                && $expiry['unit'] === 'minute'
+                && $expiry['duration'] === 20
+                && Carbon::parse($expiry['start_time'])->addMinutes($expiry['duration'])
+                    ->equalTo($booking->fresh()->payment_expires_at);
+        });
     }
 
     public function test_pending_success_callback_does_not_reveal_booking_code(): void

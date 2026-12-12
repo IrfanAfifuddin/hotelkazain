@@ -10,9 +10,15 @@ use Illuminate\View\View;
 
 class PaymentController extends Controller
 {
-    public function show(Booking $booking): View
+    public function show(Booking $booking, PaymentService $paymentService): View
     {
         abort_unless(in_array(auth()->user()?->role, ['Receptionist', 'Admin'], true), 403);
+
+        try {
+            $booking = $paymentService->expireIfOverdue($booking);
+        } catch (PaymentGatewayException $exception) {
+            report($exception);
+        }
 
         return view('bookings.payment', [
             'booking' => $booking->load('customer', 'room'),

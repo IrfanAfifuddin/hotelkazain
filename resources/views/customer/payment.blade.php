@@ -41,6 +41,12 @@
                 @endif
 
                 {{-- ===================== STATUS SUDAH BAYAR / GAGAL ===================== --}}
+                @if (! empty($paymentStatusUnavailable))
+                    <div class="flex items-start gap-3 bg-sand border border-[#EADFCB] rounded-2xl px-5 py-4">
+                        <p class="text-sm text-gray-700">Status pembayaran belum dapat diperiksa. Silakan muat ulang halaman ini beberapa saat lagi.</p>
+                    </div>
+                @endif
+
                 @if ($isPaid)
                     <div class="flex items-start gap-3 bg-sand border border-[#EADFCB] rounded-2xl px-5 py-4">
                         <svg class="w-6 h-6 shrink-0 text-gold" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="m8.5 12 2.5 2.5 4.5-5" /></svg>
@@ -109,7 +115,7 @@
                                 {{ $booking->payment_method === 'QRIS' ? 'kode QR' : 'Virtual Account' }}
                                 dan cara membayar akan ditampilkan di halaman berikutnya.
                             </p>
-                            <a href="{{ $booking->midtrans_redirect_url }}"
+                            <a id="payButton" href="{{ $booking->midtrans_redirect_url }}"
                                class="btn-gold mt-5 w-full py-4 text-base">
                                 Lanjutkan pembayaran di Midtrans
                             </a>
@@ -155,8 +161,20 @@
 
                     if (remaining <= 0) {
                         clearInterval(timer);
-                        // Muat ulang supaya server menampilkan status terbaru (kedaluwarsa)
-                        setTimeout(() => window.location.reload(), 1500);
+
+                        const payButton = document.getElementById('payButton');
+                        if (payButton) {
+                            payButton.removeAttribute('href');
+                            payButton.setAttribute('aria-disabled', 'true');
+                            payButton.classList.add('opacity-50', 'pointer-events-none');
+                        }
+
+                        // Muat ulang sekali saja supaya server menampilkan status terbaru (kedaluwarsa)
+                        const reloadKey = 'kazain_payment_reloaded_' + @json($booking->midtrans_order_id);
+                        if (!sessionStorage.getItem(reloadKey)) {
+                            sessionStorage.setItem(reloadKey, '1');
+                            setTimeout(() => window.location.reload(), 1500);
+                        }
                     }
                 }
 

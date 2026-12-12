@@ -15,7 +15,7 @@ Artisan::command('bookings:expire-pending', function () {
         ->where('booking_status', 'Pending')
         ->where('payment_status', 'Pending')
         ->whereNotNull('payment_expires_at')
-        ->where('payment_expires_at', '<=', now())
+        ->where('payment_expires_at', '<=', now()->subMinutes(2))
         ->update([
             'booking_status' => 'Expired',
             'payment_status' => 'Expired',

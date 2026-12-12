@@ -43,7 +43,7 @@ class ExpirePendingBookingsTest extends TestCase
             'booking_status' => 'Pending',
             'payment_method' => 'Virtual Account',
             'payment_status' => 'Pending',
-            'payment_expires_at' => now()->subMinute(),
+            'payment_expires_at' => now()->subMinutes(3),
             'total_price' => 350000,
             'source' => 'Website',
         ]);
