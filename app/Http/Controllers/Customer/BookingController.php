@@ -68,13 +68,18 @@ class BookingController extends Controller
             ]);
         }
 
+        $paymentPageUrl = route('customer.payment.redirect', $payment['order_id']);
+
         if (! $request->expectsJson()) {
-            return redirect()->away($payment['redirect_url']);
+            return redirect()->to($paymentPageUrl);
         }
 
         return response()->json([
             'message' => 'Booking created successfully.',
-            'data' => ['payment' => ['redirect_url' => $payment['redirect_url']]],
+            'data' => ['payment' => [
+                'redirect_url' => $payment['redirect_url'],
+                'payment_page_url' => $paymentPageUrl,
+            ]],
         ], 201);
     }
 

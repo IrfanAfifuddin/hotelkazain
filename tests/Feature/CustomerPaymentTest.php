@@ -282,6 +282,33 @@ class CustomerPaymentTest extends TestCase
         $this->assertDatabaseHas('bookings', ['id' => $booking->id, 'payment_status' => 'Pending']);
     }
 
+    public function test_success_page_stays_pending_without_warning_when_midtrans_has_no_transaction_yet(): void
+    {
+        $booking = $this->createPendingBooking();
+        Http::preventStrayRequests();
+        Http::fake([
+            $this->statusUrl($booking) => Http::response(['status_code' => '404', 'status_message' => "Transaction doesn't exist."], 404),
+        ]);
+
+        $this->get('/success?order_id='.$booking->midtrans_order_id)
+            ->assertOk()
+            ->assertSeeText('Menunggu Pembayaran')
+            ->assertDontSeeText('belum dapat diperiksa');
+
+        $this->assertDatabaseHas('bookings', ['id' => $booking->id, 'payment_status' => 'Pending', 'booking_status' => 'Pending']);
+    }
+
+    public function test_payment_page_timer_uses_server_remaining_seconds_and_reloads_on_cache_restore(): void
+    {
+        $booking = $this->createPendingBooking();
+
+        $this->get('/payment/'.$booking->midtrans_order_id)
+            ->assertOk()
+            ->assertSee('performance.now()', false)
+            ->assertDontSee('Date.now()', false)
+            ->assertSee('event.persisted', false);
+    }
+
     public function test_payment_page_has_disabled_on_timeout_pay_button_and_single_reload_guard(): void
     {
         $booking = $this->createPendingBooking();

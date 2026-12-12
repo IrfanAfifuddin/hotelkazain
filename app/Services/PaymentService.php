@@ -151,11 +151,9 @@ class PaymentService
     {
         $status = $this->requestStatus($booking);
 
+        // No Midtrans transaction yet (customer has not chosen a payment method): stays pending.
         if ($status === null) {
-            throw new PaymentGatewayException(
-                'Midtrans has no transaction for this order yet.',
-                transactionMayExist: true,
-            );
+            return $booking;
         }
 
         return $this->applyStatus($status);

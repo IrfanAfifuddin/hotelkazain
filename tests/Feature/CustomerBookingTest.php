@@ -68,6 +68,7 @@ class CustomerBookingTest extends TestCase
 
         $response->assertCreated()
             ->assertJsonPath('data.payment.redirect_url', 'https://app.sandbox.midtrans.com/snap/v2/vtweb/snap-token')
+            ->assertJsonPath('data.payment.payment_page_url', fn (string $url): bool => str_contains($url, '/payment/KZN-PAY-'))
             ->assertJsonMissingPath('data.booking')
             ->assertJsonMissingPath('data.payment.order_id');
 

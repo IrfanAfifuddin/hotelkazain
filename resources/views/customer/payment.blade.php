@@ -17,6 +17,7 @@
     $isPaid = $booking->payment_status === 'Paid';
     $isPending = $booking->payment_status === 'Pending' && $booking->midtrans_redirect_url;
     $expiresAt = $booking->payment_expires_at;
+    $remainingSeconds = $expiresAt ? max(0, (int) now()->diffInSeconds($expiresAt, false)) : 0;
 @endphp
 
 @section('content')
@@ -141,14 +142,15 @@
     @push('scripts')
         <script>
             (function () {
-                const deadline = new Date(@json($expiresAt->toIso8601String())).getTime();
+                // Sisa waktu dihitung server, supaya tidak bergantung pada jam perangkat pelanggan.
+                const deadline = performance.now() + @json($remainingSeconds) * 1000;
                 const HOLD_SECONDS = 20 * 60;
                 const timerText = document.getElementById('timerText');
                 const timerBar = document.getElementById('timerBar');
                 const pad = (n) => String(n).padStart(2, '0');
 
                 function tick() {
-                    const remaining = Math.max(0, Math.round((deadline - Date.now()) / 1000));
+                    const remaining = Math.max(0, Math.round((deadline - performance.now()) / 1000));
                     timerText.textContent = `${pad(Math.floor(remaining / 60))}:${pad(remaining % 60)}`;
                     timerBar.style.width = `${Math.min(100, (remaining / HOLD_SECONDS) * 100)}%`;
 
@@ -177,6 +179,13 @@
                         }
                     }
                 }
+
+                // Halaman dipulihkan dari cache browser (tombol kembali): muat ulang agar status terbaru tampil.
+                window.addEventListener('pageshow', (event) => {
+                    if (event.persisted) {
+                        window.location.reload();
+                    }
+                });
 
                 const timer = setInterval(tick, 1000);
                 tick();

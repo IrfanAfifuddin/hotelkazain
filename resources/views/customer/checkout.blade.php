@@ -270,7 +270,7 @@
                         sessionStorage.removeItem(DRAFT_KEY);
                         sessionStorage.setItem(SUBMITTED_KEY, '1');
                     } catch (e) {}
-                    window.location.replace(result.data.payment.redirect_url);
+                    window.location.replace(result.data.payment.payment_page_url);
                 } catch (error) {
                     serverError.textContent = error.message || 'Booking gagal dibuat. Silakan coba kembali.';
                     serverError.classList.remove('hidden');
