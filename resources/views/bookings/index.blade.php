@@ -308,7 +308,7 @@
                                 @endif
                             </td>
 
-<td class="whitespace-nowrap px-6 py-4 font-semibold text-kazain-text">Rp {{ number_format($b->total_price, 0, ',', '.') }}</td>
+<td class="whitespace-nowrap px-6 py-4 font-semibold text-kazain-text">Rp {{ number_format($b->grand_total, 0, ',', '.') }}</td>
                             <td class="whitespace-nowrap px-4 py-4 text-right">
                                 <div class="inline-flex items-center justify-end gap-2">
                                     @if ($b->booking_status === 'Check-in')

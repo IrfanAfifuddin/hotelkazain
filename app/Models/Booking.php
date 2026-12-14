@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -120,6 +121,20 @@ class Booking extends Model
     public function extensions(): HasMany
     {
         return $this->hasMany(BookingExtension::class);
+    }
+
+    /**
+     * Harga awal pemesanan ditambah seluruh perpanjangan yang sudah dibayar.
+     *
+     * @return Attribute<int|float, never>
+     */
+    protected function grandTotal(): Attribute
+    {
+        return Attribute::get(function (): int|float {
+            $extensions = $this->relationLoaded('extensions') ? $this->extensions : $this->extensions()->get();
+
+            return $this->total_price + $extensions->where('payment_status', 'Paid')->sum('amount');
+        });
     }
 
     public function rooms(): BelongsToMany

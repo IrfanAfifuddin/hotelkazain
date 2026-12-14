@@ -84,7 +84,7 @@ class BookingExtensionTest extends TestCase
         $this->assertDatabaseHas('bookings', [
             'id' => $booking->id,
             'check_out_time' => '2026-10-21 15:00:00',
-            'total_price' => 300000,
+            'total_price' => 150000,
         ]);
         $this->assertSame('2026-10-21 15:00:00', $booking->fresh()->check_out_time->format('Y-m-d H:i:s'));
     }
@@ -110,7 +110,7 @@ class BookingExtensionTest extends TestCase
         $this->assertDatabaseHas('bookings', [
             'id' => $booking->id,
             'check_out_time' => '2026-10-21 15:00:00',
-            'total_price' => 300000,
+            'total_price' => 150000,
         ]);
         $this->assertDatabaseHas('booking_extensions', [
             'booking_id' => $booking->id,
@@ -186,6 +186,96 @@ class BookingExtensionTest extends TestCase
 
         $this->assertDatabaseCount('booking_extensions', 0);
         $this->assertSame('2026-10-21 10:00:00', $booking->fresh()->check_out_time->format('Y-m-d H:i:s'));
+    }
+
+    public function test_room_extend_via_status_kamar_records_paid_extension_without_changing_base_price(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-10-21 06:00:00', 'Asia/Jakarta'));
+        $booking = $this->activeBooking();
+
+        $this->actingAs($this->admin)
+            ->post(route('admin.status-kamar.extend', $this->room), ['hours' => 5])
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('booking_extensions', [
+            'booking_id' => $booking->id,
+            'amount' => 150000,
+            'payment_method' => 'Cash',
+            'payment_status' => 'Paid',
+            'check_out_before' => '2026-10-21 10:00:00',
+            'check_out_after' => '2026-10-21 15:00:00',
+        ]);
+
+        $booking = $booking->fresh();
+        $this->assertSame(150000, (int) $booking->total_price);
+        $this->assertSame(300000, (int) $booking->grand_total);
+
+        Carbon::setTestNow();
+    }
+
+    public function test_pending_transfer_extension_is_not_part_of_grand_total(): void
+    {
+        $booking = $this->activeBooking();
+
+        $this->actingAs($this->admin)
+            ->post(route('admin.pemesanan.extend.store', $booking), [
+                'extension_type' => 'Short Time',
+                'duration_hours' => 5,
+                'payment_method' => 'Transfer',
+            ]);
+
+        $booking = $booking->fresh();
+        $this->assertSame(150000, (int) $booking->total_price);
+        $this->assertSame(150000, (int) $booking->grand_total);
+    }
+
+    public function test_editing_extended_booking_without_changing_times_keeps_base_price_and_grand_total(): void
+    {
+        $booking = $this->activeBooking();
+
+        $this->actingAs($this->admin)
+            ->post(route('admin.pemesanan.extend.store', $booking), [
+                'extension_type' => 'Short Time',
+                'duration_hours' => 5,
+                'payment_method' => 'Cash',
+            ]);
+
+        $this->actingAs($this->admin)
+            ->putJson(route('admin.pemesanan.update', $booking), [
+                'customer_name' => 'Budi Santoso',
+                'phone_number' => '081234567890',
+                'email' => 'budi@gmail.com',
+                'room_ids' => [$this->room->id],
+                'booking_type' => 'Short Time 5 Jam',
+                'check_in_time' => '2026-10-21 05:00:00',
+                'check_out_time' => '2026-10-21 15:00:00',
+                'booking_status' => 'Check-in',
+                'payment_status' => 'Paid',
+                'payment_method' => 'Cash',
+            ])
+            ->assertRedirect(route('admin.pemesanan.index'));
+
+        $booking = $booking->fresh();
+        $this->assertSame(150000, (int) $booking->total_price);
+        $this->assertSame(300000, (int) $booking->grand_total);
+    }
+
+    public function test_report_counts_extension_revenue_once(): void
+    {
+        $booking = $this->activeBooking();
+        $booking->update(['payment_status' => 'Paid', 'payment_time' => now()]);
+
+        $this->actingAs($this->admin)
+            ->post(route('admin.pemesanan.extend.store', $booking), [
+                'extension_type' => 'Short Time',
+                'duration_hours' => 5,
+                'payment_method' => 'Cash',
+            ]);
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.reports.index'))
+            ->assertOk()
+            ->assertViewHas('totalRevenue', 300000.0);
     }
 
     public function test_room_extend_via_status_kamar_rejects_overlap_on_pivot_room(): void

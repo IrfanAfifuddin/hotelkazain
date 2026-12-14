@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Booking;
+use App\Models\BookingExtension;
 use App\Models\Customer;
 use App\Models\Room;
 use App\Rules\EmailDomainIsAllowed;
@@ -59,7 +60,7 @@ class BookingController extends Controller
         $bookings = $query->paginate(10)->withQueryString();
 
         // Data seluruh pemesanan aktif untuk komponen Kalender (tidak termasuk yang dibatalkan)
-        $calendarBookings = Booking::with(['customer', 'room'])
+        $calendarBookings = Booking::with(['customer', 'room', 'extensions'])
             ->where('booking_status', '!=', 'Cancelled')
             ->get()
             ->map(function ($b) {
@@ -75,8 +76,8 @@ class BookingController extends Controller
                     'needs_refund' => (bool) $b->needs_refund,
                     'payment_method' => $b->payment_method ?? 'Belum ada data',
                     'payment_status' => $b->payment_status ?? 'Pending',
-                    'total_price' => $b->total_price,
-                    'total_price_formatted' => 'Rp '.number_format($b->total_price, 0, ',', '.'),
+                    'total_price' => $b->grand_total,
+                    'total_price_formatted' => 'Rp '.number_format($b->grand_total, 0, ',', '.'),
                     'check_in_date' => $b->check_in_time->copy()->shiftTimezone('Asia/Jakarta')->format('Y-m-d'),
                     'check_out_date' => $b->check_out_time->copy()->shiftTimezone('Asia/Jakarta')->format('Y-m-d'),
                     'check_in_formatted' => $b->check_in_time->copy()->shiftTimezone('Asia/Jakarta')->format('d M Y H:i'),
@@ -418,8 +419,14 @@ class BookingController extends Controller
                 default => 0,
             };
 
+            // Harga awal dihitung tanpa durasi perpanjangan; perpanjangan dicatat terpisah di booking_extensions.
+            $extendedMinutes = $booking->extensions()
+                ->get(['check_out_before', 'check_out_after'])
+                ->sum(fn (BookingExtension $extension): int => (int) $extension->check_out_before->diffInMinutes($extension->check_out_after));
+            $baseCheckOut = $checkOut->copy()->subMinutes($extendedMinutes);
+
             // Calculate nights for Full Day
-            $nights = $bookingType === 'Full Day' ? $checkIn->diffInDays($checkOut) : 0;
+            $nights = $bookingType === 'Full Day' ? $checkIn->diffInDays($baseCheckOut) : 0;
 
             if ($roomsChanged || $scheduleChanged) {
                 // Periksa konflik hanya jika kamar atau jadwal berubah; booking ini dikecualikan.

@@ -82,7 +82,6 @@ class BookingExtensionController extends Controller
         DB::transaction(function () use ($booking, $validated, $duration, $amount, $checkoutBefore, $checkoutAfter, $paymentStatus, $paymentTime): void {
             $booking->update([
                 'check_out_time' => $checkoutAfter,
-                'total_price' => $booking->total_price + $amount,
             ]);
 
             BookingExtension::create([

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Booking;
+use App\Models\BookingExtension;
 use App\Models\Room;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
@@ -193,10 +194,21 @@ class RoomController extends Controller
         $additionalPrice = $booking->roomsIncludingPrimary()
             ->sum(fn (Room $bookedRoom): float => round(($bookedRoom->price_5_hours / 5) * $hours));
 
-        $booking->update([
-            'check_out_time' => $newCheckOut,
-            'total_price' => $booking->total_price + $additionalPrice,
-        ]);
+        DB::transaction(function () use ($booking, $hours, $currentCheckOut, $newCheckOut, $additionalPrice): void {
+            $booking->update(['check_out_time' => $newCheckOut]);
+
+            BookingExtension::create([
+                'booking_id' => $booking->id,
+                'extension_type' => 'Short Time',
+                'duration_hours' => $hours,
+                'amount' => (int) $additionalPrice,
+                'check_out_before' => $currentCheckOut,
+                'check_out_after' => $newCheckOut,
+                'payment_method' => 'Cash',
+                'payment_status' => 'Paid',
+                'payment_time' => now('Asia/Jakarta'),
+            ]);
+        });
 
         $prefix = auth()->user()->role === 'Admin' ? 'admin' : 'receptionist';
 
