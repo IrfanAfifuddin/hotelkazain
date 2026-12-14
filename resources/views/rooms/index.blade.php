@@ -175,16 +175,11 @@
 
                                             $isEarlyCheckout = $statusOption['value'] === 'Available' && (bool) $room->active_booking;
                                             $isCleaningCheckout = $statusOption['value'] === 'Cleaning' && (bool) $room->active_booking;
-                                            $siblingNumbers = $room->early_checkout_sibling_numbers ?? [];
 
                                             if ($isEarlyCheckout) {
-                                                $confirmMessage = count($siblingNumbers) > 0
-                                                    ? 'Early check-out akan mengakhiri masa inap tamu aktif dan menandai seluruh kamar pada pesanan ini (Kamar '.$room->room_number.' & '.implode(', ', $siblingNumbers).') sebagai Check-out. Seluruh kamar akan masuk status Cleaning selama 1 jam. Lanjutkan?'
-                                                    : 'Early check-out akan mengakhiri masa inap tamu aktif di Kamar '.$room->room_number.'. Kamar akan masuk status Cleaning selama 1 jam. Lanjutkan?';
+                                                $confirmMessage = 'Early check-out hanya untuk Kamar '.$room->room_number.'. Kamar lain pada pesanan ini tetap aktif. Kamar masuk status Cleaning selama 1 jam. Lanjutkan?';
                                             } elseif ($isCleaningCheckout) {
-                                                $confirmMessage = count($siblingNumbers) > 0
-                                                    ? 'Kamar akan dihapus tamu dan masuk status Cleaning. Seluruh kamar pada pesanan ini (Kamar '.$room->room_number.' & '.implode(', ', $siblingNumbers).') akan ditandai Check-out. Lanjutkan?'
-                                                    : 'Kamar akan dihapus tamu dan masuk status Cleaning. Kamar '.$room->room_number.' akan ditandai Check-out. Lanjutkan?';
+                                                $confirmMessage = 'Kamar '.$room->room_number.' dihapus tamu dan masuk status Cleaning. Kamar lain pada pesanan ini tetap aktif. Lanjutkan?';
                                             } elseif ($statusOption['value'] === 'Available' && $room->current_status === 'Cleaning' && $room->cleaning_ends_at) {
                                                 $confirmMessage = 'Kamar '.$room->room_number.' belum 1 jam sejak check-out (selesai otomatis pukul '.\Carbon\Carbon::parse($room->cleaning_ends_at)->format('H:i').'). Tandai selesai dibersihkan dan jadikan Tersedia?';
                                             } else {

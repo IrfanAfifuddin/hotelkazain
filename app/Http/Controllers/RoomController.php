@@ -32,16 +32,6 @@ class RoomController extends Controller
             $room->cleaning_ends_at = $room->cleaning_ends_at;
             $room->active_booking = $room->active_booking;
 
-            // Kamar lain pada pesanan yang sama (ikut check-out saat early check-out).
-            $room->early_checkout_sibling_numbers = $room->active_booking
-                ? $room->active_booking->roomsIncludingPrimary()
-                    ->reject(fn (Room $bookedRoom): bool => (int) $bookedRoom->id === (int) $room->id)
-                    ->pluck('room_number')
-                    ->sort()
-                    ->values()
-                    ->all()
-                : [];
-
             return $room;
         });
 
@@ -79,52 +69,36 @@ class RoomController extends Controller
             );
         }
 
-        if ($requestedStatus === 'Cleaning' && $activeBooking) {
+        if (in_array($requestedStatus, ['Cleaning', 'Available'], true) && $activeBooking) {
             $now = Carbon::now('Asia/Jakarta');
 
-            DB::transaction(function () use ($activeBooking, $now): void {
-                $activeBooking->update([
-                    'booking_status' => 'Check-out',
-                    'check_out_time' => $now,
-                ]);
+            DB::transaction(function () use ($activeBooking, $room, $now): void {
+                Room::whereKey($room->id)->lockForUpdate()->first();
 
-                $roomIds = $activeBooking->roomsIncludingPrimary()
-                    ->pluck('id')
-                    ->all();
+                $activeBooking->rooms()->syncWithoutDetaching([$room->id => ['checked_out_at' => $now] + [
+                    'price' => $activeBooking->rooms()->whereKey($room->id)->first()?->pivot->price ?? 0,
+                ]]);
 
-                Room::whereIn('id', $roomIds)->update(['room_status' => 'Cleaning']);
+                $room->update(['room_status' => 'Cleaning']);
+
+                $remainingRooms = $activeBooking->rooms()->wherePivotNull('checked_out_at')->count();
+
+                if ($remainingRooms === 0) {
+                    $activeBooking->update([
+                        'booking_status' => 'Check-out',
+                        'check_out_time' => $now,
+                    ]);
+                }
             });
 
             $prefix = auth()->user()->role === 'Admin' ? 'admin' : 'receptionist';
 
             return redirect()
                 ->route($prefix.'.status-kamar.index')
-                ->with('success', 'Kamar '.$room->room_number.' dihapus tamu dan masuk status Cleaning selama 1 jam.');
+                ->with('success', $requestedStatus === 'Cleaning'
+                    ? 'Kamar '.$room->room_number.' dihapus tamu dan masuk status Cleaning selama 1 jam.'
+                    : 'Early check-out berhasil untuk Kamar '.$room->room_number.'. Kamar masuk status Cleaning selama 1 jam.');
         }
-
-        if ($requestedStatus === 'Available' && $activeBooking) {
-            $now = Carbon::now('Asia/Jakarta');
-
-            DB::transaction(function () use ($activeBooking, $now): void {
-                $activeBooking->update([
-                    'booking_status' => 'Check-out',
-                    'check_out_time' => $now,
-                ]);
-
-                $roomIds = $activeBooking->roomsIncludingPrimary()
-                    ->pluck('id')
-                    ->all();
-
-                Room::whereIn('id', $roomIds)->update(['room_status' => 'Cleaning']);
-            });
-
-            $prefix = auth()->user()->role === 'Admin' ? 'admin' : 'receptionist';
-
-            return redirect()
-                ->route($prefix.'.status-kamar.index')
-                ->with('success', 'Early check-out berhasil untuk Kamar '.$room->room_number.'. Kamar masuk status Cleaning selama 1 jam.');
-        }
-
         $attributes = ['room_status' => $requestedStatus];
 
         if ($requestedStatus === 'Available') {
@@ -177,12 +151,15 @@ class RoomController extends Controller
         $currentCheckOut = Carbon::parse($booking->check_out_time);
         $newCheckOut = (clone $currentCheckOut)->addHours($hours);
 
-        $bookingRoomIds = $booking->roomsIncludingPrimary()
+        $activeRooms = $booking->roomsIncludingPrimary()
+            ->filter(fn (Room $bookedRoom): bool => data_get($bookedRoom, 'pivot.checked_out_at') === null);
+
+        $bookingRoomIds = $activeRooms
             ->pluck('id')
             ->map(fn (int|string $id): int => (int) $id)
             ->all();
 
-        $additionalPrice = $booking->roomsIncludingPrimary()
+        $additionalPrice = $activeRooms
             ->sum(fn (Room $bookedRoom): float => round(($bookedRoom->price_5_hours / 5) * $hours));
 
         try {

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -106,11 +107,22 @@ class Booking extends Model
             ->get(['id', 'room_id']);
 
         return $bookings
-            ->flatMap(function (self $booking): array {
-                return array_filter([
-                    $booking->room_id,
-                    ...$booking->rooms->pluck('id')->all(),
-                ]);
+            ->flatMap(function (self $booking) use ($start): array {
+                // Kamar yang sudah early check-out (pivot) bebas lagi sejak waktu check-out kamar itu.
+                $releasedRoomIds = $booking->rooms
+                    ->filter(fn (Room $room): bool => $room->pivot->checked_out_at !== null
+                        && Carbon::parse($room->pivot->checked_out_at)->lessThanOrEqualTo($start))
+                    ->pluck('id')
+                    ->map(fn (int|string $roomId): int => (int) $roomId)
+                    ->all();
+
+                return array_diff(
+                    array_map('intval', array_filter([
+                        $booking->room_id,
+                        ...$booking->rooms->pluck('id')->all(),
+                    ])),
+                    $releasedRoomIds,
+                );
             })
             ->map(fn (int|string $roomId): int => (int) $roomId)
             ->unique()
@@ -139,7 +151,7 @@ class Booking extends Model
 
     public function rooms(): BelongsToMany
     {
-        return $this->belongsToMany(Room::class, 'booking_rooms')->withPivot('price')->withTimestamps();
+        return $this->belongsToMany(Room::class, 'booking_rooms')->withPivot('price', 'checked_out_at')->withTimestamps();
     }
 
     /**

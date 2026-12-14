@@ -59,7 +59,7 @@ class Room extends Model
     {
         // Cleaning takes precedence over manual 'Available' status,
         // unless staff marked cleaning finished after the checkout.
-        if ($this->getRecentCheckoutBooking()) {
+        if ($this->getRecentCheckout()) {
             return 'Cleaning';
         }
 
@@ -83,36 +83,46 @@ class Room extends Model
      */
     public function getCleaningEndsAtAttribute(): ?Carbon
     {
-        $recentBooking = $this->getRecentCheckoutBooking();
+        $recentCheckout = $this->getRecentCheckout();
 
-        if ($recentBooking) {
-            return Carbon::parse($recentBooking->check_out_time, 'Asia/Jakarta')->addHour();
-        }
-
-        return null;
+        return $recentCheckout?->copy()->addHour();
     }
 
     /**
-     * Booking yang check-out dalam 1 jam terakhir dan cleaningnya belum ditandai selesai.
+     * Waktu check-out kamar ini pada pesanan: per kamar (pivot) bila sudah early check-out, selain itu jam check-out pesanan.
      */
-    private function getRecentCheckoutBooking(): ?Booking
+    private function checkoutTimeIn(Booking $booking): Carbon
+    {
+        $pivotCheckout = data_get($booking->rooms->firstWhere('id', $this->id), 'pivot.checked_out_at');
+
+        return Carbon::parse($pivotCheckout ?? $booking->check_out_time, 'Asia/Jakarta');
+    }
+
+    /**
+     * Waktu check-out terakhir dalam 1 jam terakhir yang cleaningnya belum ditandai selesai.
+     */
+    private function getRecentCheckout(): ?Carbon
     {
         $now = Carbon::now('Asia/Jakarta');
 
-        $recentBooking = $this->bookingsIncludingPivot()
+        $recentCheckout = $this->bookingsIncludingPivot()
+            ->with('rooms')
             ->whereIn('booking_status', ['Confirmed', 'Check-in', 'Check-out'])
-            ->where('check_out_time', '<=', $now)
+            ->where('check_in_time', '<=', $now)
             ->where('check_out_time', '>', $now->copy()->subHour())
-            ->latest('check_out_time')
+            ->get()
+            ->map(fn (Booking $booking): Carbon => $this->checkoutTimeIn($booking))
+            ->filter(fn (Carbon $checkedOutAt): bool => $checkedOutAt->lessThanOrEqualTo($now) && $checkedOutAt->greaterThan($now->copy()->subHour()))
+            ->sortDesc()
             ->first();
 
-        if ($recentBooking
+        if ($recentCheckout
             && $this->cleaning_finished_at
-            && $this->cleaning_finished_at->greaterThanOrEqualTo($recentBooking->check_out_time)) {
+            && $this->cleaning_finished_at->greaterThanOrEqualTo($recentCheckout)) {
             return null;
         }
 
-        return $recentBooking;
+        return $recentCheckout;
     }
 
     /**
@@ -123,12 +133,13 @@ class Room extends Model
         $now = Carbon::now('Asia/Jakarta');
 
         return $this->bookingsIncludingPivot()
-            ->with('customer')
+            ->with(['customer', 'rooms'])
             ->whereIn('booking_status', ['Confirmed', 'Check-in'])
             ->where('check_in_time', '<=', $now)
             ->where('check_out_time', '>', $now)
             ->latest('check_in_time')
-            ->first();
+            ->get()
+            ->first(fn (Booking $booking): bool => data_get($booking->rooms->firstWhere('id', $this->id), 'pivot.checked_out_at') === null);
     }
 
     /**

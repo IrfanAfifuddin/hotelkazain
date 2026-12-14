@@ -349,6 +349,37 @@ class RoomControllerTest extends TestCase
         $this->assertSame('Available', $room->fresh()->room_status);
     }
 
+    public function test_extend_after_one_room_checked_out_only_charges_active_rooms(): void
+    {
+        $admin = User::factory()->create(['role' => 'Admin']);
+        $primaryRoom = $this->createRoomWithActiveBooking('81', $admin);
+        $secondRoom = Room::create([
+            'room_number' => '80',
+            'room_type' => 'Deluxe',
+            'room_status' => 'Available',
+            'price_5_hours' => 100000,
+            'price_8_hours' => 150000,
+            'full_day_price' => 200000,
+        ]);
+        $booking = Booking::where('room_id', $primaryRoom->id)->first();
+        $booking->rooms()->attach([
+            $primaryRoom->id => ['price' => 100000],
+            $secondRoom->id => ['price' => 100000],
+        ]);
+
+        $this->actingAs($admin)
+            ->patch(route('admin.status-kamar.update', $secondRoom), ['room_status' => 'Available']);
+
+        $this->actingAs($admin)
+            ->post(route('admin.status-kamar.extend', $primaryRoom), ['hours' => 5])
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('booking_extensions', [
+            'booking_id' => $booking->id,
+            'amount' => 100000,
+        ]);
+    }
+
     public function test_second_room_of_multi_room_booking_is_shown_occupied_and_can_early_checkout(): void
     {
         $admin = User::factory()->create(['role' => 'Admin']);
@@ -374,16 +405,39 @@ class RoomControllerTest extends TestCase
             ->get(route('admin.status-kamar.index'))
             ->assertOk()
             ->assertSee('Terisi')
-            ->assertSee('Early check-out akan mengakhiri masa inap tamu aktif dan menandai seluruh kamar pada pesanan ini (Kamar 90 \u0026 91)', false);
+            ->assertSee('Early check-out hanya untuk Kamar 90', false);
 
         $this->actingAs($admin)
             ->patch(route('admin.status-kamar.update', $secondRoom), ['room_status' => 'Available'])
             ->assertSessionHas('success');
 
-        $this->assertSame('Check-out', $booking->fresh()->booking_status);
-        $this->assertSame('Cleaning', $primaryRoom->fresh()->room_status);
+        $this->assertSame('Check-in', $booking->fresh()->booking_status);
+        $this->assertSame('Occupied', $primaryRoom->fresh()->computed_status);
         $this->assertSame('Cleaning', $secondRoom->fresh()->room_status);
         $this->assertSame('Cleaning', $secondRoom->fresh()->computed_status);
+        $this->assertNotNull($secondRoom->fresh()->cleaning_ends_at);
+
+        $this->actingAs($admin)
+            ->patch(route('admin.status-kamar.update', $secondRoom), ['room_status' => 'Available'])
+            ->assertRedirect();
+        $this->assertSame('Available', $secondRoom->fresh()->computed_status);
+        $this->assertSame('Occupied', $primaryRoom->fresh()->computed_status);
+
+        $this->actingAs($admin)
+            ->getJson(route('admin.pemesanan.available-rooms', [
+                'booking_type' => 'Short Time 5 Jam',
+                'check_in_time' => Carbon::now('Asia/Jakarta')->addMinute()->format('Y-m-d H:i:s'),
+            ]))
+            ->assertOk()
+            ->assertJsonFragment(['room_number' => '90', 'is_available' => true])
+            ->assertJsonFragment(['room_number' => '91', 'is_available' => false]);
+
+        $this->actingAs($admin)
+            ->patch(route('admin.status-kamar.update', $primaryRoom), ['room_status' => 'Available'])
+            ->assertSessionHas('success');
+
+        $this->assertSame('Check-out', $booking->fresh()->booking_status);
+        $this->assertSame('Cleaning', $primaryRoom->fresh()->computed_status);
     }
 
     private function createRoomWithActiveBooking(string $roomNumber, User $user): Room

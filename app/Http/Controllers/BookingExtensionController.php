@@ -42,7 +42,7 @@ class BookingExtensionController extends Controller
             throw ValidationException::withMessages(['duration_hours' => 'Durasi Full Day harus 24 jam.']);
         }
 
-        $roomIds = $booking->rooms->pluck('id')
+        $roomIds = $booking->rooms->whereNull('pivot.checked_out_at')->pluck('id')
             ->push($booking->room_id)
             ->filter()
             ->unique()
@@ -73,6 +73,7 @@ class BookingExtensionController extends Controller
 
             // Calculate total extension amount untuk semua rooms (multi-room support)
             $amount = (int) $booking->rooms()
+                ->wherePivotNull('checked_out_at')
                 ->get()
                 ->reduce(function ($sum, $room) use ($validated) {
                     $roomPrice = match ([$validated['extension_type'], (int) $validated['duration_hours']]) {
