@@ -137,6 +137,7 @@
                                 $paymentBadge = $booking->payment_method === 'Cash'
                                     ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
                                     : 'border-blue-200 bg-blue-50 text-blue-700';
+                                $bookedRooms = $booking->roomsIncludingPrimary()->sortBy('room_number')->values();
                             @endphp
                             <tr data-booking-row data-booking-type="{{ $booking->booking_type }}" class="transition hover:bg-[#f7f8f5]">
                                 <td class="whitespace-nowrap px-6 py-4 font-semibold text-kazain-text">
@@ -145,9 +146,13 @@
                                 </td>
                                 <td class="whitespace-nowrap px-6 py-4 text-kazain-muted">{{ $booking->customer->phone_number ?? '-' }}</td>
                                 <td class="whitespace-nowrap px-6 py-4">
-                                    <span class="rounded-lg bg-[#f4f5f1] px-2.5 py-1 font-mono text-xs text-kazain-muted">{{ $booking->room->room_number ?? '-' }}</span>
+                                    @forelse($bookedRooms as $bookedRoom)
+                                        <span class="rounded-lg bg-[#f4f5f1] px-2.5 py-1 font-mono text-xs text-kazain-muted">{{ $bookedRoom->room_number }}</span>
+                                    @empty
+                                        <span class="rounded-lg bg-[#f4f5f1] px-2.5 py-1 font-mono text-xs text-kazain-muted">-</span>
+                                    @endforelse
                                 </td>
-                                <td class="whitespace-nowrap px-6 py-4 text-kazain-text">{{ $booking->room->room_type ?? '-' }}</td>
+                                <td class="whitespace-nowrap px-6 py-4 text-kazain-text">{{ $bookedRooms->pluck('room_type')->unique()->implode(', ') ?: '-' }}</td>
                                 <td class="whitespace-nowrap px-6 py-4 font-medium tabular-nums text-kazain-text">{{ \Carbon\Carbon::parse($booking->check_in_time)->format('H:i') }}</td>
                                 <td class="whitespace-nowrap px-6 py-4 font-medium tabular-nums text-kazain-text">{{ \Carbon\Carbon::parse($booking->check_out_time)->format('H:i') }}</td>
                                 <td class="whitespace-nowrap px-6 py-4">

@@ -79,6 +79,21 @@ class AdminDashboardBookingTest extends TestCase
         ])->rooms()->attach($this->room2->id, ['price' => 150000]);
     }
 
+    public function test_dashboard_recent_bookings_lists_every_room_of_multi_room_booking(): void
+    {
+        $booking = Booking::query()->where('booking_code', 'KZN-EXISTING')->firstOrFail();
+        $booking->rooms()->attach($this->room1->id, ['price' => 150000]);
+
+        foreach ([route('admin.dashboard'), route('receptionist.dashboard')] as $index => $url) {
+            $user = $index === 0 ? $this->admin : $this->receptionist;
+
+            $this->actingAs($user)
+                ->get($url)
+                ->assertOk()
+                ->assertSeeInOrder(['>101<', '>102<', 'King, Twin'], false);
+        }
+    }
+
     public function test_booking_list_shows_refund_badge_and_admin_can_complete_refund(): void
     {
         $booking = Booking::query()->where('booking_code', 'KZN-EXISTING')->firstOrFail();

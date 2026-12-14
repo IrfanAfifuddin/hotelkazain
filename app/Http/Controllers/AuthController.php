@@ -105,7 +105,7 @@ class AuthController extends Controller
         $todayCheckOutCount = Booking::whereDate('check_out_time', $today)
             ->whereIn('booking_status', ['Confirmed', 'Check-in', 'Check-out'])
             ->count();
-        $recentBookings = Booking::with(['customer', 'room'])
+        $recentBookings = Booking::with(['customer', 'room', 'rooms'])
             ->where(function ($query) use ($today, $now) {
                 $query->whereDate('check_in_time', $today)
                     ->orWhere(function ($query) use ($now) {
