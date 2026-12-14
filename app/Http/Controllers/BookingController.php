@@ -197,111 +197,110 @@ class BookingController extends Controller
             'number_of_guests.max' => "Jumlah orang maksimal {$maxGuests} orang (maksimal 2 orang per kamar).",
         ]);
 
-        // Check for Cleaning rooms (both manual and automatic)
         $roomIds = array_values(array_unique(array_map('intval', $request->room_ids)));
-        $cleaningRooms = Room::whereIn('id', $roomIds)->get();
-        $cleaningRoomNumbers = $cleaningRooms
-            ->filter(fn ($room) => $room->computed_status === 'Cleaning')
-            ->pluck('room_number')
-            ->all();
+        $checkIn = Carbon::parse($request->check_in_time);
+        $checkOut = $this->calculateCheckOutTime($checkIn, $request->booking_type);
 
-        if (! empty($cleaningRoomNumbers)) {
-            $errorMessage = 'Kamar '.implode(', ', $cleaningRoomNumbers).' sedang dibersihkan dan belum tersedia.';
+        try {
+            $booking = DB::transaction(function () use ($request, $checkIn, $checkOut, $roomIds) {
+                // Kunci kamar lebih dulu, lalu cek Cleaning dan overlap, lalu insert di transaksi yang sama.
+                $lockedRooms = Room::whereIn('id', $roomIds)->orderBy('id')->lockForUpdate()->get();
+
+                $cleaningRoomNumbers = $lockedRooms
+                    ->filter(fn ($room) => $room->computed_status === 'Cleaning')
+                    ->pluck('room_number')
+                    ->all();
+
+                if (! empty($cleaningRoomNumbers)) {
+                    throw ValidationException::withMessages([
+                        'room_ids' => ['Kamar '.implode(', ', $cleaningRoomNumbers).' sedang dibersihkan dan belum tersedia.'],
+                    ]);
+                }
+
+                // Termasuk kamar tambahan pada pivot booking_rooms, bukan hanya bookings.room_id.
+                $conflictingRoomIds = array_values(array_intersect(
+                    $roomIds,
+                    Booking::overlappingRoomIds($checkIn, $checkOut),
+                ));
+
+                if ($conflictingRoomIds !== []) {
+                    $conflictRoomNumbers = Room::whereIn('id', $conflictingRoomIds)
+                        ->orderBy('room_number')
+                        ->pluck('room_number')
+                        ->join(', ');
+
+                    throw ValidationException::withMessages([
+                        'room_ids' => ["Kamar {$conflictRoomNumbers} sudah dipesan atau tidak tersedia pada rentang waktu tersebut."],
+                    ]);
+                }
+
+                // Simpan / Buat Data Customer
+                $customer = Customer::create([
+                    'email' => $request->email,
+                    'customer_name' => $request->customer_name,
+                    'phone_number' => $request->phone_number,
+                ]);
+
+                // Fetch semua kamar dan hitung total harga
+                $rooms = Room::whereIn('id', $roomIds)->get();
+                $totalPrice = 0;
+                $roomPrices = [];
+
+                foreach ($rooms as $room) {
+                    $roomPrice = match ($request->booking_type) {
+                        'Short Time 5 Jam' => $room->price_5_hours,
+                        'Short Time 8 Jam' => $room->price_8_hours,
+                        'Full Day' => $room->full_day_price,
+                        default => 0,
+                    };
+                    $totalPrice += $roomPrice;
+                    $roomPrices[$room->id] = $roomPrice;
+                }
+
+                // Gunakan room_id pertama untuk backward compatibility
+                $primaryRoomId = $roomIds[0];
+
+                $booking = Booking::create([
+                    'room_id' => $primaryRoomId,
+                    'customer_id' => $customer->id,
+                    'booking_code' => Booking::generateCode(),
+                    'booking_type' => $request->booking_type,
+                    'check_in_time' => $checkIn,
+                    'check_out_time' => $checkOut,
+                    'booking_status' => $request->booking_status,
+                    'payment_method' => $request->payment_method,
+                    'payment_status' => 'Paid',
+                    'payment_time' => now(),
+                    'payment_expires_at' => null,
+                    'total_price' => (int) $totalPrice,
+                    'source' => 'Offline',
+                    'number_of_guests' => (int) ($request->number_of_guests ?? 1),
+                ]);
+
+                // Simpan pivot records untuk semua kamar
+                foreach ($rooms as $room) {
+                    $booking->rooms()->attach($room->id, ['price' => $roomPrices[$room->id]]);
+                }
+
+                // Jika status booking adalah Check-in, sinkronkan status kamar menjadi Occupied
+                if ($request->booking_status === 'Check-in') {
+                    Room::whereIn('id', $roomIds)->update(['room_status' => 'Occupied']);
+                }
+
+                return $booking;
+            });
+        } catch (ValidationException $exception) {
+            $errorMessage = collect($exception->errors())->flatten()->first();
+
             if ($request->expectsJson()) {
                 return response()->json([
                     'message' => $errorMessage,
-                    'errors' => ['room_ids' => [$errorMessage]],
+                    'errors' => $exception->errors(),
                 ], 422);
             }
 
             return back()->withInput()->withErrors(['room_ids' => $errorMessage]);
         }
-
-        $checkIn = Carbon::parse($request->check_in_time);
-        $checkOut = $this->calculateCheckOutTime($checkIn, $request->booking_type);
-
-        // Validasi ketat double booking untuk semua kamar yang dipilih.
-        // Termasuk kamar tambahan pada pivot booking_rooms, bukan hanya bookings.room_id.
-        $roomIds = array_values(array_unique(array_map('intval', $request->room_ids)));
-        $conflictingRoomIds = array_values(array_intersect(
-            $roomIds,
-            Booking::overlappingRoomIds($checkIn, $checkOut),
-        ));
-
-        if ($conflictingRoomIds !== []) {
-            $conflictRoomNumbers = Room::whereIn('id', $conflictingRoomIds)
-                ->orderBy('room_number')
-                ->pluck('room_number')
-                ->join(', ');
-
-            if ($request->expectsJson()) {
-                return response()->json([
-                    'message' => "Kamar {$conflictRoomNumbers} sudah dipesan atau tidak tersedia pada rentang waktu tersebut.",
-                    'errors' => [
-                        'room_ids' => ["Kamar {$conflictRoomNumbers} sudah dipesan atau tidak tersedia pada rentang waktu tersebut."],
-                    ],
-                ], 422);
-            }
-
-            return back()->withInput()->withErrors(['room_ids' => "Kamar {$conflictRoomNumbers} sudah dipesan atau tidak tersedia pada rentang waktu tersebut."]);
-        }
-
-        $booking = DB::transaction(function () use ($request, $checkIn, $checkOut, $roomIds) {
-            // Simpan / Buat Data Customer
-            $customer = Customer::create([
-                'email' => $request->email,
-                'customer_name' => $request->customer_name,
-                'phone_number' => $request->phone_number,
-            ]);
-
-            // Fetch semua kamar dan hitung total harga
-            $rooms = Room::whereIn('id', $roomIds)->get();
-            $totalPrice = 0;
-            $roomPrices = [];
-
-            foreach ($rooms as $room) {
-                $roomPrice = match ($request->booking_type) {
-                    'Short Time 5 Jam' => $room->price_5_hours,
-                    'Short Time 8 Jam' => $room->price_8_hours,
-                    'Full Day' => $room->full_day_price,
-                    default => 0,
-                };
-                $totalPrice += $roomPrice;
-                $roomPrices[$room->id] = $roomPrice;
-            }
-
-            // Gunakan room_id pertama untuk backward compatibility
-            $primaryRoomId = $roomIds[0];
-
-            $booking = Booking::create([
-                'room_id' => $primaryRoomId,
-                'customer_id' => $customer->id,
-                'booking_code' => Booking::generateCode(),
-                'booking_type' => $request->booking_type,
-                'check_in_time' => $checkIn,
-                'check_out_time' => $checkOut,
-                'booking_status' => $request->booking_status,
-                'payment_method' => $request->payment_method,
-                'payment_status' => 'Paid',
-                'payment_time' => now(),
-                'payment_expires_at' => null,
-                'total_price' => (int) $totalPrice,
-                'source' => 'Offline',
-                'number_of_guests' => (int) ($request->number_of_guests ?? 1),
-            ]);
-
-            // Simpan pivot records untuk semua kamar
-            foreach ($rooms as $room) {
-                $booking->rooms()->attach($room->id, ['price' => $roomPrices[$room->id]]);
-            }
-
-            // Jika status booking adalah Check-in, sinkronkan status kamar menjadi Occupied
-            if ($request->booking_status === 'Check-in') {
-                Room::whereIn('id', $roomIds)->update(['room_status' => 'Occupied']);
-            }
-
-            return $booking;
-        });
 
         // Kirim email konfirmasi secara sinkron setelah transaksi selesai.
         // Bukan queue, sehingga email tetap terkirim walaupun queue worker tidak aktif.
@@ -394,10 +393,14 @@ class BookingController extends Controller
         ]);
 
         return DB::transaction(function () use ($request, $booking) {
+            $newRoomIds = collect($request->room_ids)->map(fn (int|string $roomId): int => (int) $roomId)->unique()->sort()->values()->all();
+
+            // Query pertama di transaksi: kunci kamar baru (urut id agar tidak deadlock) sebelum cek overlap.
+            Room::whereIn('id', $newRoomIds)->orderBy('id')->lockForUpdate()->get(['id']);
+
             $oldStatus = $booking->booking_status;
             $newStatus = $request->booking_status;
             $oldRoomIds = $booking->rooms()->pluck('room_id')->map(fn (int|string $roomId): int => (int) $roomId)->sort()->values()->all();
-            $newRoomIds = collect($request->room_ids)->map(fn (int|string $roomId): int => (int) $roomId)->unique()->sort()->values()->all();
             $checkIn = Carbon::parse($request->check_in_time);
             $checkOut = Carbon::parse($request->check_out_time);
             $scheduleChanged = ! $booking->check_in_time->equalTo($checkIn)

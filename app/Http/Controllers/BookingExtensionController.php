@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Booking;
 use App\Models\BookingExtension;
+use App\Models\Room;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -41,45 +42,51 @@ class BookingExtensionController extends Controller
             throw ValidationException::withMessages(['duration_hours' => 'Durasi Full Day harus 24 jam.']);
         }
 
-        $checkoutBefore = $booking->check_out_time->copy();
-        $checkoutAfter = $validated['extension_type'] === 'Full Day'
-            ? $checkoutBefore->copy()->addDay()->startOfDay()->addHours(12)
-            : $checkoutBefore->copy()->addHours($duration);
-
-        // Periksa kamar utama dan semua kamar pivot dengan aturan overlap yang sama.
         $roomIds = $booking->rooms->pluck('id')
             ->push($booking->room_id)
             ->filter()
             ->unique()
             ->map(fn (int|string $roomId): int => (int) $roomId)
             ->all();
-        $conflictingRoomIds = array_values(array_intersect(
-            $roomIds,
-            Booking::overlappingRoomIds($checkoutBefore, $checkoutAfter, $booking->id),
-        ));
 
-        if ($conflictingRoomIds !== []) {
-            throw ValidationException::withMessages(['duration_hours' => 'Kamar tidak tersedia untuk durasi perpanjangan tersebut karena berbenturan dengan pemesanan lain.']);
-        }
+        $amount = DB::transaction(function () use ($booking, $validated, $duration, $roomIds): int {
+            // Query pertama di transaksi: kunci kamar (urut id) sebelum cek overlap.
+            Room::whereIn('id', $roomIds)->orderBy('id')->lockForUpdate()->get(['id']);
 
-        // Calculate total extension amount untuk semua rooms (multi-room support)
+            $booking->refresh();
+            abort_unless($booking->booking_status === 'Check-in', 422, 'Hanya pemesanan aktif yang dapat diperpanjang.');
 
-        $amount = $booking->rooms()
-            ->get()
-            ->reduce(function ($sum, $room) use ($validated) {
-                $roomPrice = match ([$validated['extension_type'], (int) $validated['duration_hours']]) {
-                    ['Short Time', 5] => $room->price_5_hours,
-                    ['Short Time', 8] => $room->price_8_hours,
-                    default => $room->full_day_price,
-                };
+            $checkoutBefore = $booking->check_out_time->copy();
+            $checkoutAfter = $validated['extension_type'] === 'Full Day'
+                ? $checkoutBefore->copy()->addDay()->startOfDay()->addHours(12)
+                : $checkoutBefore->copy()->addHours($duration);
 
-                return $sum + $roomPrice;
-            }, 0);
+            // Periksa kamar utama dan semua kamar pivot dengan aturan overlap yang sama.
+            $conflictingRoomIds = array_values(array_intersect(
+                $roomIds,
+                Booking::overlappingRoomIds($checkoutBefore, $checkoutAfter, $booking->id),
+            ));
 
-        $paymentStatus = $validated['payment_method'] === 'Cash' ? 'Paid' : 'Pending';
-        $paymentTime = $paymentStatus === 'Paid' ? now('Asia/Jakarta') : null;
+            if ($conflictingRoomIds !== []) {
+                throw ValidationException::withMessages(['duration_hours' => 'Kamar tidak tersedia untuk durasi perpanjangan tersebut karena berbenturan dengan pemesanan lain.']);
+            }
 
-        DB::transaction(function () use ($booking, $validated, $duration, $amount, $checkoutBefore, $checkoutAfter, $paymentStatus, $paymentTime): void {
+            // Calculate total extension amount untuk semua rooms (multi-room support)
+            $amount = (int) $booking->rooms()
+                ->get()
+                ->reduce(function ($sum, $room) use ($validated) {
+                    $roomPrice = match ([$validated['extension_type'], (int) $validated['duration_hours']]) {
+                        ['Short Time', 5] => $room->price_5_hours,
+                        ['Short Time', 8] => $room->price_8_hours,
+                        default => $room->full_day_price,
+                    };
+
+                    return $sum + $roomPrice;
+                }, 0);
+
+            $paymentStatus = $validated['payment_method'] === 'Cash' ? 'Paid' : 'Pending';
+            $paymentTime = $paymentStatus === 'Paid' ? now('Asia/Jakarta') : null;
+
             $booking->update([
                 'check_out_time' => $checkoutAfter,
             ]);
@@ -95,6 +102,8 @@ class BookingExtensionController extends Controller
                 'payment_status' => $paymentStatus,
                 'payment_time' => $paymentTime,
             ]);
+
+            return $amount;
         });
 
         $prefix = auth()->user()->role === 'Admin' ? 'admin' : 'receptionist';

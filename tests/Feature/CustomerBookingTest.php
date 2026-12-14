@@ -432,6 +432,29 @@ class CustomerBookingTest extends TestCase
         ]);
     }
 
+    public function test_second_customer_booking_for_same_room_type_and_slot_is_rejected_when_rooms_are_full(): void
+    {
+        $this->travelTo(now()->setDate(2026, 10, 15)->setTime(10, 0));
+        $this->fakeMidtransPayment();
+        $this->createRoom('120', 'King');
+
+        $payload = $this->bookingPayload($this->createRoom('121', 'Twin'), [
+            'booking_type' => 'Short Time 5 Jam',
+            'duration_hours' => 5,
+            'check_in_date' => '2026-10-15',
+            'check_in_time' => '12:00',
+            'room_quantities' => ['King Bed' => 1],
+        ]);
+        unset($payload['room_ids']);
+
+        $this->postJson('/bookings', $payload)->assertCreated();
+
+        $this->postJson('/bookings', array_merge($payload, ['email' => 'budi@gmail.com']))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('room_quantities');
+        $this->assertDatabaseCount('bookings', 1);
+    }
+
     private function fakeMidtransPayment(): void
     {
         Http::preventStrayRequests();

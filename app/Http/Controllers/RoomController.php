@@ -182,33 +182,40 @@ class RoomController extends Controller
             ->map(fn (int|string $id): int => (int) $id)
             ->all();
 
-        $conflict = array_intersect(
-            $bookingRoomIds,
-            Booking::overlappingRoomIds($currentCheckOut, $newCheckOut, $booking->id),
-        ) !== [];
-
-        if ($conflict) {
-            return back()->withErrors(['extend' => 'Gagal memperpanjang waktu: Kamar sudah dipesan oleh tamu lain pada rentang waktu tersebut.']);
-        }
-
         $additionalPrice = $booking->roomsIncludingPrimary()
             ->sum(fn (Room $bookedRoom): float => round(($bookedRoom->price_5_hours / 5) * $hours));
 
-        DB::transaction(function () use ($booking, $hours, $currentCheckOut, $newCheckOut, $additionalPrice): void {
-            $booking->update(['check_out_time' => $newCheckOut]);
+        try {
+            DB::transaction(function () use ($booking, $bookingRoomIds, $hours, $currentCheckOut, $newCheckOut, $additionalPrice): void {
+                // Query pertama di transaksi: kunci kamar (urut id) sebelum cek overlap.
+                Room::whereIn('id', $bookingRoomIds)->orderBy('id')->lockForUpdate()->get(['id']);
 
-            BookingExtension::create([
-                'booking_id' => $booking->id,
-                'extension_type' => 'Short Time',
-                'duration_hours' => $hours,
-                'amount' => (int) $additionalPrice,
-                'check_out_before' => $currentCheckOut,
-                'check_out_after' => $newCheckOut,
-                'payment_method' => 'Cash',
-                'payment_status' => 'Paid',
-                'payment_time' => now('Asia/Jakarta'),
-            ]);
-        });
+                $conflict = array_intersect(
+                    $bookingRoomIds,
+                    Booking::overlappingRoomIds($currentCheckOut, $newCheckOut, $booking->id),
+                ) !== [];
+
+                if ($conflict) {
+                    throw ValidationException::withMessages(['extend' => 'Gagal memperpanjang waktu: Kamar sudah dipesan oleh tamu lain pada rentang waktu tersebut.']);
+                }
+
+                $booking->update(['check_out_time' => $newCheckOut]);
+
+                BookingExtension::create([
+                    'booking_id' => $booking->id,
+                    'extension_type' => 'Short Time',
+                    'duration_hours' => $hours,
+                    'amount' => (int) $additionalPrice,
+                    'check_out_before' => $currentCheckOut,
+                    'check_out_after' => $newCheckOut,
+                    'payment_method' => 'Cash',
+                    'payment_status' => 'Paid',
+                    'payment_time' => now('Asia/Jakarta'),
+                ]);
+            });
+        } catch (ValidationException $exception) {
+            return back()->withErrors($exception->errors());
+        }
 
         $prefix = auth()->user()->role === 'Admin' ? 'admin' : 'receptionist';
 

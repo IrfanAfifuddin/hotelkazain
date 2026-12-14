@@ -37,6 +37,22 @@ class BookingService
                 ? $checkIn->addDays($nights)->setTime(12, 0)
                 : $checkIn->addHours((int) $data['duration_hours']);
 
+            // Kunci baris kamar lebih dulu (urut id agar tidak deadlock), baru cek overlap,
+            // supaya request bersamaan untuk kamar yang sama dijalankan bergantian.
+            Room::query()
+                ->when(
+                    isset($data['room_quantities']) && is_array($data['room_quantities']),
+                    fn ($query) => $query->whereIn('room_type', collect($data['room_quantities'])
+                        ->filter(fn ($quantity): bool => (int) $quantity > 0)
+                        ->keys()
+                        ->map(fn ($roomType): string => str_replace(' Bed', '', (string) $roomType))
+                        ->all()),
+                    fn ($query) => $query->whereIn('id', array_map('intval', $data['room_ids'] ?? [])),
+                )
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get(['id']);
+
             $conflictingRoomIds = Booking::overlappingRoomIds($checkIn, $checkOut);
 
             // Handle both room_ids (legacy) and room_quantities (new)
