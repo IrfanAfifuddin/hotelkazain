@@ -275,7 +275,8 @@ class BookingExtensionTest extends TestCase
         $this->actingAs($this->admin)
             ->get(route('admin.reports.index'))
             ->assertOk()
-            ->assertViewHas('totalRevenue', 300000.0);
+            ->assertViewHas('totalRevenue', 300000.0)
+            ->assertSee('termasuk extend Rp 150.000');
     }
 
     public function test_room_extend_via_status_kamar_rejects_overlap_on_pivot_room(): void

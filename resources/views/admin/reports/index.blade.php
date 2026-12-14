@@ -176,7 +176,12 @@
                                     <td class="whitespace-nowrap px-6 py-4">
                                         <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset {{ $paymentBadge }}">{{ $booking->payment_method ?? 'Cash' }}</span>
                                     </td>
-                                    <td class="whitespace-nowrap px-6 py-4 text-right font-semibold text-kazain-text">Rp {{ number_format($booking->total_price, 0, ',', '.') }}</td>
+                                    <td class="whitespace-nowrap px-6 py-4 text-right font-semibold text-kazain-text">Rp {{ number_format($booking->grand_total, 0, ',', '.') }}
+                                        @php($paidExtensionAmount = $booking->extensions->where('payment_status', 'Paid')->sum('amount'))
+                                        @if($paidExtensionAmount > 0)
+                                            <span class="block text-[10px] font-medium text-emerald-600">termasuk extend Rp {{ number_format($paidExtensionAmount, 0, ',', '.') }}</span>
+                                        @endif
+                                    </td>
                                     <td class="whitespace-nowrap px-6 py-4 text-kazain-muted">{{ $paymentDate->format('d M Y') }}</td>
                                 </tr>
                             @empty

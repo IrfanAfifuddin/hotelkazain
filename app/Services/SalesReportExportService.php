@@ -117,7 +117,7 @@ class SalesReportExportService
 
                 $timeRaw = $booking->payment_time ?? $booking->created_at;
                 $time = $timeRaw ? Carbon::parse($timeRaw)->translatedFormat('d M Y H:i') : '-';
-                $nominal = (float) ($booking->total_price ?? 0);
+                $nominal = (float) $booking->grand_total;
 
                 $sheetData .= '<row r="'.$rowNum.'" ht="20" customHeight="1">';
                 $sheetData .= '<c r="A'.$rowNum.'" s="6" t="inlineStr"><is><t>'.$no.'</t></is></c>';

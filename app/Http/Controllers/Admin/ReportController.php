@@ -33,7 +33,7 @@ class ReportController extends Controller
         $query = $this->buildReportQuery($startDate, $endDate);
         $bookings = $query->get();
         $extensions = $this->buildExtensionReportQuery($startDate, $endDate)->get();
-        $totalRevenue = (float) $bookings->sum('total_price') + (float) $extensions->sum('amount');
+        $totalRevenue = (float) $bookings->sum('grand_total');
 
         return view('admin.reports.index', compact('bookings', 'extensions', 'totalRevenue', 'startDate', 'endDate'));
     }
@@ -54,7 +54,7 @@ class ReportController extends Controller
         $query = $this->buildReportQuery($startDate, $endDate);
         $bookings = $query->get();
         $extensions = $this->buildExtensionReportQuery($startDate, $endDate)->get();
-        $totalRevenue = (float) $bookings->sum('total_price') + (float) $extensions->sum('amount');
+        $totalRevenue = (float) $bookings->sum('grand_total');
 
         $excelContent = $exportService->generate($bookings, $totalRevenue, $startDate, $endDate);
 
@@ -93,7 +93,7 @@ class ReportController extends Controller
     private function buildReportQuery(?string $startDate, ?string $endDate): Builder
     {
         $query = Booking::query()
-            ->with(['customer', 'room'])
+            ->with(['customer', 'room', 'extensions'])
             ->where('payment_status', 'Paid')
             ->latest('payment_time')
             ->latest('id');
