@@ -45,7 +45,8 @@ class CustomerBookingTest extends TestCase
 
         $response->assertOk()
             ->assertSeeText('Ingin check-in lebih awal? Konfirmasi dulu ke resepsionis.')
-            ->assertSeeText('Check-in lebih awal tergantung ketersediaan kamar.');
+            ->assertSeeText('Check-in lebih awal tergantung ketersediaan kamar.')
+            ->assertSeeText('Batas pembayaran maksimal 20 menit dan tidak melewati waktu check-in.');
     }
 
     public function test_customer_booking_returns_201_and_creates_pending_reservation_with_expiration(): void
@@ -101,7 +102,7 @@ class CustomerBookingTest extends TestCase
             && $request['transaction_details']['order_id'] === $booking->midtrans_order_id);
     }
 
-    public function test_customer_booking_rejects_check_in_less_than_thirty_minutes_away(): void
+    public function test_customer_booking_rejects_check_in_time_that_is_not_in_the_future(): void
     {
         $this->travelTo(now()->setDate(2026, 10, 15)->setTime(10, 0));
         Http::preventStrayRequests();
@@ -111,10 +112,28 @@ class CustomerBookingTest extends TestCase
             'booking_type' => 'Short Time 5 Jam',
             'duration_hours' => 5,
             'check_in_date' => '2026-10-15',
-            'check_in_time' => '10:20',
+            'check_in_time' => '10:00',
         ]))->assertUnprocessable()->assertJsonValidationErrors('check_in_time');
 
         $this->assertDatabaseCount('bookings', 0);
+    }
+
+    public function test_customer_booking_accepts_check_in_twenty_minutes_away(): void
+    {
+        $this->travelTo(now()->setDate(2026, 10, 15)->setTime(10, 0));
+
+        $this->fakeMidtransPayment();
+        $room = $this->createRoom('112', 'King');
+
+        $this->postJson('/bookings', $this->bookingPayload($room, [
+            'booking_type' => 'Short Time 5 Jam',
+            'duration_hours' => 5,
+            'check_in_date' => '2026-10-15',
+            'check_in_time' => '10:20',
+        ]))->assertCreated();
+
+        $booking = Booking::query()->firstOrFail();
+        $this->assertSame('2026-10-15 10:20:00', $booking->payment_expires_at->format('Y-m-d H:i:s'));
     }
 
     public function test_payment_deadline_is_twenty_minutes_when_check_in_is_far_enough(): void

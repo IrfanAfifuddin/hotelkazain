@@ -205,6 +205,11 @@
                         <svg class="w-5 h-5 shrink-0 text-gray-400" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></svg>
                         <span>Check-in <strong id="checkInLabel" class="text-gray-900">-</strong> · Check-out <strong id="checkOutLabel" class="text-gray-900">-</strong></span>
                     </div>
+
+                    <p class="mt-3 flex items-start gap-2 text-xs leading-relaxed text-gray-500">
+                        <svg class="mt-0.5 h-4 w-4 shrink-0 text-gray-400" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5m0-8h.01" /></svg>
+                        <span>Batas pembayaran maksimal 20 menit dan tidak melewati waktu check-in. Jika check-in kurang dari 20 menit lagi, waktu bayar menjadi lebih singkat.</span>
+                    </p>
                 </div>
 
                 {{-- Harga kamar --}}

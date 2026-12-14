@@ -38,18 +38,18 @@ class DatabaseSeeder extends Seeder
         // 2. Buat Data Kamar (idempoten: firstOrCreate)
         // 12 kamar: 01-11 King Bed, 12 Twin Bed.
         $roomsData = [
-            ['room_number' => '01', 'room_type' => 'King', 'room_status' => 'Available', 'price_5_hours' => 150000, 'price_8_hours' => 200000, 'full_day_price' => 350000],
-            ['room_number' => '02', 'room_type' => 'King', 'room_status' => 'Available', 'price_5_hours' => 150000, 'price_8_hours' => 200000, 'full_day_price' => 350000],
-            ['room_number' => '03', 'room_type' => 'King', 'room_status' => 'Available', 'price_5_hours' => 150000, 'price_8_hours' => 200000, 'full_day_price' => 350000],
-            ['room_number' => '04', 'room_type' => 'King', 'room_status' => 'Available', 'price_5_hours' => 150000, 'price_8_hours' => 200000, 'full_day_price' => 350000],
-            ['room_number' => '05', 'room_type' => 'King', 'room_status' => 'Available', 'price_5_hours' => 150000, 'price_8_hours' => 200000, 'full_day_price' => 350000],
-            ['room_number' => '06', 'room_type' => 'King', 'room_status' => 'Available', 'price_5_hours' => 150000, 'price_8_hours' => 200000, 'full_day_price' => 350000],
-            ['room_number' => '07', 'room_type' => 'King', 'room_status' => 'Available', 'price_5_hours' => 150000, 'price_8_hours' => 200000, 'full_day_price' => 350000],
-            ['room_number' => '08', 'room_type' => 'King', 'room_status' => 'Available', 'price_5_hours' => 150000, 'price_8_hours' => 200000, 'full_day_price' => 350000],
-            ['room_number' => '09', 'room_type' => 'King', 'room_status' => 'Available', 'price_5_hours' => 150000, 'price_8_hours' => 200000, 'full_day_price' => 350000],
-            ['room_number' => '10', 'room_type' => 'King', 'room_status' => 'Available', 'price_5_hours' => 150000, 'price_8_hours' => 200000, 'full_day_price' => 350000],
-            ['room_number' => '11', 'room_type' => 'King', 'room_status' => 'Available', 'price_5_hours' => 150000, 'price_8_hours' => 200000, 'full_day_price' => 350000],
-            ['room_number' => '12', 'room_type' => 'Twin', 'room_status' => 'Available', 'price_5_hours' => 140000, 'price_8_hours' => 190000, 'full_day_price' => 330000],
+            ['room_number' => '01', 'room_type' => 'King', 'room_status' => 'Available', 'price_5_hours' => 130000, 'price_8_hours' => 170000, 'full_day_price' => 220000],
+            ['room_number' => '02', 'room_type' => 'King', 'room_status' => 'Available', 'price_5_hours' => 130000, 'price_8_hours' => 170000, 'full_day_price' => 220000],
+            ['room_number' => '03', 'room_type' => 'King', 'room_status' => 'Available', 'price_5_hours' => 130000, 'price_8_hours' => 170000, 'full_day_price' => 220000],
+            ['room_number' => '04', 'room_type' => 'King', 'room_status' => 'Available', 'price_5_hours' => 130000, 'price_8_hours' => 170000, 'full_day_price' => 220000],
+            ['room_number' => '05', 'room_type' => 'King', 'room_status' => 'Available', 'price_5_hours' => 130000, 'price_8_hours' => 170000, 'full_day_price' => 220000],
+            ['room_number' => '06', 'room_type' => 'King', 'room_status' => 'Available', 'price_5_hours' => 130000, 'price_8_hours' => 170000, 'full_day_price' => 220000],
+            ['room_number' => '07', 'room_type' => 'King', 'room_status' => 'Available', 'price_5_hours' => 130000, 'price_8_hours' => 170000, 'full_day_price' => 220000],
+            ['room_number' => '08', 'room_type' => 'King', 'room_status' => 'Available', 'price_5_hours' => 130000, 'price_8_hours' => 170000, 'full_day_price' => 220000],
+            ['room_number' => '09', 'room_type' => 'King', 'room_status' => 'Available', 'price_5_hours' => 130000, 'price_8_hours' => 170000, 'full_day_price' => 220000],
+            ['room_number' => '10', 'room_type' => 'Twin', 'room_status' => 'Available', 'price_5_hours' => 130000, 'price_8_hours' => 170000, 'full_day_price' => 220000],
+            ['room_number' => '11', 'room_type' => 'King', 'room_status' => 'Available', 'price_5_hours' => 130000, 'price_8_hours' => 170000, 'full_day_price' => 220000],
+            ['room_number' => '12', 'room_type' => 'King', 'room_status' => 'Available', 'price_5_hours' => 130000, 'price_8_hours' => 170000, 'full_day_price' => 220000],
         ];
 
         foreach ($roomsData as $r) {

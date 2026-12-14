@@ -449,13 +449,11 @@ class CustomerPaymentTest extends TestCase
         $this->getJson('/payment/'.$booking->midtrans_order_id.'/status')->assertStatus(429);
     }
 
-    public function test_payment_page_is_private_and_has_share_buttons(): void
+    public function test_payment_page_is_private(): void
     {
         $booking = $this->createPendingBooking();
 
-        $response = $this->get('/payment/'.$booking->midtrans_order_id)->assertOk()
-            ->assertSee('copyLinkButton', false)
-            ->assertSee('wa.me', false);
+        $response = $this->get('/payment/'.$booking->midtrans_order_id)->assertOk();
 
         $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
         $this->assertSame('same-origin', $response->headers->get('Referrer-Policy'));

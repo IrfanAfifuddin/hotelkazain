@@ -68,7 +68,7 @@
                                     <div class="h-2 w-2 rounded-full bg-white"></div>
                                 </div>
                             </div>
-                            <p class="text-xs text-kazain-muted" id="fullday-price">Rp 700.000 / hari</p>
+                            <p class="text-xs text-kazain-muted" id="fullday-price">Rp 220.000 / hari</p>
                         </div>
                     </button>
                 </div>
@@ -79,7 +79,7 @@
                         <div class="flex items-center justify-between">
                             <div>
                                 <p class="text-sm font-semibold text-kazain-text">5 Jam</p>
-                                <p class="text-xs text-kazain-muted" id="hour-5-price">Rp 350.000</p>
+                                <p class="text-xs text-kazain-muted" id="hour-5-price">Rp 130.000</p>
                             </div>
                         </div>
                     </button>
@@ -87,7 +87,7 @@
                         <div class="flex items-center justify-between">
                             <div>
                                 <p class="text-sm font-semibold text-kazain-text">8 Jam</p>
-                                <p class="text-xs text-kazain-muted" id="hour-8-price">Rp 600.000</p>
+                                <p class="text-xs text-kazain-muted" id="hour-8-price">Rp 170.000</p>
                             </div>
                         </div>
                     </button>
