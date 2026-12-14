@@ -32,6 +32,7 @@ class AvailabilityService
                 'room_number',
                 'room_type',
                 'room_status',
+                'cleaning_finished_at',
                 'price_5_hours',
                 'price_8_hours',
                 'full_day_price',

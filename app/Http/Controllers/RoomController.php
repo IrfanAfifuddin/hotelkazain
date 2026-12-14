@@ -127,7 +127,7 @@ class RoomController extends Controller
 
         $attributes = ['room_status' => $requestedStatus];
 
-        if ($requestedStatus === 'Available' && $room->cleaning_ends_at) {
+        if ($requestedStatus === 'Available') {
             $attributes['cleaning_finished_at'] = Carbon::now('Asia/Jakarta');
         }
 

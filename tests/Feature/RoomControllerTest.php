@@ -249,6 +249,47 @@ class RoomControllerTest extends TestCase
         $this->assertSame('Cleaning', $room->fresh()->computed_status);
     }
 
+    public function test_stale_cleaning_column_does_not_block_room_after_cleaning_window(): void
+    {
+        $room = Room::create([
+            'room_number' => '93',
+            'room_type' => 'Deluxe',
+            'room_status' => 'Cleaning',
+            'price_5_hours' => 100000,
+            'price_8_hours' => 150000,
+            'full_day_price' => 200000,
+        ]);
+
+        $this->assertSame('Available', $room->fresh()->computed_status);
+    }
+
+    public function test_room_after_early_checkout_is_cleaning_then_available_for_booking_when_marked_done(): void
+    {
+        $admin = User::factory()->create(['role' => 'Admin']);
+        $room = $this->createRoomWithActiveBooking('92', $admin);
+
+        $this->actingAs($admin)
+            ->patch(route('admin.status-kamar.update', $room), ['room_status' => 'Available']);
+        $this->assertSame('Cleaning', $room->fresh()->computed_status);
+
+        $this->actingAs($admin)
+            ->patch(route('admin.status-kamar.update', $room), ['room_status' => 'Available'])
+            ->assertRedirect();
+
+        $room = $room->fresh();
+        $this->assertSame('Available', $room->room_status);
+        $this->assertSame('Available', $room->computed_status);
+        $this->assertNull($room->cleaning_ends_at);
+
+        $this->actingAs($admin)
+            ->getJson(route('admin.pemesanan.available-rooms', [
+                'booking_type' => 'Short Time 5 Jam',
+                'check_in_time' => Carbon::now('Asia/Jakarta')->addMinutes(5)->format('Y-m-d H:i:s'),
+            ]))
+            ->assertOk()
+            ->assertJsonFragment(['room_number' => '92', 'is_available' => true]);
+    }
+
     public function test_admin_can_early_checkout_occupied_room(): void
     {
         $admin = User::factory()->create(['role' => 'Admin']);

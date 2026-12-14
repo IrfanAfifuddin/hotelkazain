@@ -69,8 +69,9 @@ class Room extends Model
             return 'Occupied';
         }
 
-        // 4. Fallback to manual status if set (only Maintenance/Cleaning override computed)
-        if (in_array($this->room_status, ['Maintenance', 'Cleaning'])) {
+        // Cleaning hanya diturunkan dari check-out terakhir (1 jam), bukan dari kolom room_status,
+        // supaya kamar tidak tersangkut Cleaning setelah masa bersih habis atau ditandai selesai.
+        if ($this->room_status === 'Maintenance') {
             return $this->room_status;
         }
 
