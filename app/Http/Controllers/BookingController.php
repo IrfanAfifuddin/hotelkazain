@@ -450,6 +450,11 @@ class BookingController extends Controller
                 }
             }
 
+            // Pertahankan waktu check-out per kamar untuk kamar yang tetap ada pada pesanan.
+            $checkedOutAtByRoom = $booking->rooms()->get()
+                ->mapWithKeys(fn (Room $bookedRoom): array => [$bookedRoom->id => $bookedRoom->pivot->checked_out_at])
+                ->all();
+
             // Calculate new prices
             $totalPrice = 0;
             $roomPrices = [];
@@ -459,7 +464,10 @@ class BookingController extends Controller
                     ? (int) $room->{'price_'.$durationHours.'_hours'}
                     : (int) $room->full_day_price * max(1, $nights);
                 $totalPrice += $roomPrice;
-                $roomPrices[$room->id] = ['price' => $roomPrice];
+                $roomPrices[$room->id] = [
+                    'price' => $roomPrice,
+                    'checked_out_at' => $checkedOutAtByRoom[$room->id] ?? null,
+                ];
             }
 
             $updateData = [

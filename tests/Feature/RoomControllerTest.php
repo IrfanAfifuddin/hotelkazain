@@ -349,6 +349,54 @@ class RoomControllerTest extends TestCase
         $this->assertSame('Available', $room->fresh()->room_status);
     }
 
+    public function test_editing_booking_keeps_checked_out_room_marker_and_shows_it_in_booking_list(): void
+    {
+        $admin = User::factory()->create(['role' => 'Admin']);
+        $primaryRoom = $this->createRoomWithActiveBooking('71', $admin);
+        $secondRoom = Room::create([
+            'room_number' => '70',
+            'room_type' => 'Deluxe',
+            'room_status' => 'Available',
+            'price_5_hours' => 100000,
+            'price_8_hours' => 150000,
+            'full_day_price' => 200000,
+        ]);
+        $booking = Booking::where('room_id', $primaryRoom->id)->with('customer')->first();
+        $booking->rooms()->attach([
+            $primaryRoom->id => ['price' => 100000],
+            $secondRoom->id => ['price' => 100000],
+        ]);
+
+        $this->actingAs($admin)
+            ->patch(route('admin.status-kamar.update', $secondRoom), ['room_status' => 'Available']);
+
+        $this->actingAs($admin)
+            ->get(route('admin.pemesanan.index'))
+            ->assertOk()
+            ->assertSee('Sudah check-out: 70');
+
+        $this->actingAs($admin)
+            ->putJson(route('admin.pemesanan.update', $booking), [
+                'customer_name' => 'Tamu Uji Coba',
+                'phone_number' => $booking->customer->phone_number,
+                'email' => $booking->customer->email,
+                'room_ids' => [$primaryRoom->id, $secondRoom->id],
+                'booking_type' => 'Short Time 5 Jam',
+                'check_in_time' => $booking->check_in_time->format('Y-m-d H:i:s'),
+                'check_out_time' => $booking->check_out_time->format('Y-m-d H:i:s'),
+                'booking_status' => 'Check-in',
+                'payment_status' => 'Paid',
+                'payment_method' => 'Cash',
+                'number_of_guests' => 1,
+            ])
+            ->assertRedirect(route('admin.pemesanan.index'));
+
+        $this->assertNotNull($booking->rooms()->whereKey($secondRoom->id)->first()->pivot->checked_out_at);
+        $this->assertNull($booking->rooms()->whereKey($primaryRoom->id)->first()->pivot->checked_out_at);
+        $this->assertSame('Occupied', $primaryRoom->fresh()->computed_status);
+        $this->assertNotSame('Occupied', $secondRoom->fresh()->computed_status);
+    }
+
     public function test_extend_after_one_room_checked_out_only_charges_active_rooms(): void
     {
         $admin = User::factory()->create(['role' => 'Admin']);

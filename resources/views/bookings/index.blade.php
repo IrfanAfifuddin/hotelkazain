@@ -234,6 +234,12 @@
                                     <span class="block text-xs text-kazain-muted">
                                         No. {{ $b->rooms->pluck('room_number')->join(', ') }}
                                     </span>
+                                    @php
+                                        $checkedOutRooms = $b->rooms->filter(fn ($bookedRoom) => $bookedRoom->pivot->checked_out_at !== null)->pluck('room_number');
+                                    @endphp
+                                    @if($checkedOutRooms->isNotEmpty())
+                                        <span class="block text-[10px] font-medium text-amber-600">Sudah check-out: {{ $checkedOutRooms->join(', ') }}</span>
+                                    @endif
                                 @else
                                     Kamar {{ $b->room->room_number ?? '-' }}
                                     <span class="block text-xs text-kazain-muted">({{ $b->room->room_type ?? '-' }})</span>
