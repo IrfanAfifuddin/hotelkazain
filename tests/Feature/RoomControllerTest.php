@@ -249,6 +249,38 @@ class RoomControllerTest extends TestCase
         $this->assertSame('Cleaning', $room->fresh()->computed_status);
     }
 
+    public function test_available_room_can_be_marked_cleaning_without_time_limit_until_marked_done(): void
+    {
+        $admin = User::factory()->create(['role' => 'Admin']);
+        $room = Room::create([
+            'room_number' => '91',
+            'room_type' => 'Deluxe',
+            'room_status' => 'Available',
+            'price_5_hours' => 100000,
+            'price_8_hours' => 150000,
+            'full_day_price' => 200000,
+        ]);
+
+        $this->actingAs($admin)
+            ->patch(route('admin.status-kamar.update', $room), ['room_status' => 'Cleaning'])
+            ->assertRedirect();
+
+        $room = $room->fresh();
+        $this->assertSame('Cleaning', $room->computed_status);
+        $this->assertNull($room->cleaning_ends_at);
+
+        $this->travel(5)->hours();
+        $this->assertSame('Cleaning', $room->fresh()->computed_status);
+
+        $this->actingAs($admin)
+            ->patch(route('admin.status-kamar.update', $room), ['room_status' => 'Available'])
+            ->assertRedirect();
+
+        $room = $room->fresh();
+        $this->assertNull($room->cleaning_started_at);
+        $this->assertSame('Available', $room->computed_status);
+    }
+
     public function test_stale_cleaning_column_does_not_block_room_after_cleaning_window(): void
     {
         $room = Room::create([
