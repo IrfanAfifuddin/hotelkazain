@@ -99,10 +99,17 @@ class RoomController extends Controller
                     ? 'Kamar '.$room->room_number.' dihapus tamu dan masuk status Cleaning selama 1 jam.'
                     : 'Early check-out berhasil untuk Kamar '.$room->room_number.'. Kamar masuk status Cleaning selama 1 jam.');
         }
+        $now = Carbon::now('Asia/Jakarta');
         $attributes = ['room_status' => $requestedStatus];
 
+        if ($requestedStatus === 'Cleaning') {
+            $attributes['cleaning_started_at'] = $now;
+            $attributes['cleaning_finished_at'] = null;
+        }
+
         if ($requestedStatus === 'Available') {
-            $attributes['cleaning_finished_at'] = Carbon::now('Asia/Jakarta');
+            $attributes['cleaning_finished_at'] = $now;
+            $attributes['cleaning_started_at'] = null;
         }
 
         $room->update($attributes);

@@ -17,11 +17,13 @@ class Room extends Model
         'price_8_hours',
         'full_day_price',
         'cleaning_finished_at',
+        'cleaning_started_at',
     ];
 
     protected $casts = [
         'room_status' => 'string',
         'cleaning_finished_at' => 'datetime',
+        'cleaning_started_at' => 'datetime',
     ];
 
     public function bookings(): HasMany
@@ -57,6 +59,10 @@ class Room extends Model
      */
     public function getComputedStatusAttribute(): string
     {
+        if ($this->isManuallyCleaning()) {
+            return 'Cleaning';
+        }
+
         // Cleaning takes precedence over manual 'Available' status,
         // unless staff marked cleaning finished after the checkout.
         if ($this->getRecentCheckout()) {
@@ -83,9 +89,23 @@ class Room extends Model
      */
     public function getCleaningEndsAtAttribute(): ?Carbon
     {
+        if ($this->isManuallyCleaning()) {
+            return null;
+        }
+
         $recentCheckout = $this->getRecentCheckout();
 
         return $recentCheckout?->copy()->addHour();
+    }
+
+    /**
+     * Kamar ditandai Cleaning manual oleh staf (tanpa batas waktu) hingga ditandai selesai.
+     */
+    private function isManuallyCleaning(): bool
+    {
+        return $this->cleaning_started_at !== null
+            && ($this->cleaning_finished_at === null
+                || $this->cleaning_finished_at->lessThan($this->cleaning_started_at));
     }
 
     /**

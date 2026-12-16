@@ -12,8 +12,6 @@
         $todayCheckInCount = $todayCheckInCount;
         $todayCheckOutCount = $todayCheckOutCount;
         $recentBookings = $recentBookings;
-        $roomStatusRoute = auth()->user()->role === 'Admin' ? 'admin.status-kamar.index' : 'receptionist.status-kamar.index';
-        $bookingIndexRoute = auth()->user()->role === 'Admin' ? 'admin.pemesanan.index' : 'receptionist.pemesanan.index';
     @endphp
 
     <div class="mx-auto max-w-7xl space-y-7">
@@ -50,44 +48,34 @@
         <section class="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-5 xl:grid-cols-5" aria-label="Ringkasan hotel">
 
             {{-- Total Kamar Tersedia --}}
-            <a href="{{ route($roomStatusRoute) }}" class="group min-w-0 rounded-2xl border border-kazain-border bg-gray-100 p-4 shadow-sm transition hover:border-kazain-primary/30 hover:shadow-md focus:outline-none focus-visible:ring-4 focus-visible:ring-kazain-primary/15 sm:p-6">
-                <div>
-                    <p class="text-sm font-medium text-kazain-muted">Kamar tersedia</p>
-                    <p id="stat-available" class="mt-3 text-3xl font-semibold tracking-tight text-kazain-text">{{ $availableCount }}</p>
-                </div>
-            </a>
+            <div class="min-w-0 rounded-2xl border border-kazain-border bg-gray-100 p-4 shadow-sm sm:p-6">
+                <p class="text-sm font-medium text-kazain-muted">Kamar tersedia</p>
+                <p id="stat-available" class="mt-3 text-3xl font-semibold tracking-tight text-kazain-text">{{ $availableCount }}</p>
+            </div>
 
             {{-- Total Kamar Terisi --}}
-            <a href="{{ route($roomStatusRoute) }}" class="group min-w-0 rounded-2xl border border-kazain-border bg-gray-100 p-4 shadow-sm transition hover:border-kazain-primary/30 hover:shadow-md focus:outline-none focus-visible:ring-4 focus-visible:ring-kazain-primary/15 sm:p-6">
-                <div>
-                    <p class="text-sm font-medium text-kazain-muted">Kamar terisi</p>
-                    <p id="stat-occupied" class="mt-3 text-3xl font-semibold tracking-tight text-kazain-text">{{ $occupiedCount }}</p>
-                </div>
-            </a>
+            <div class="min-w-0 rounded-2xl border border-kazain-border bg-gray-100 p-4 shadow-sm sm:p-6">
+                <p class="text-sm font-medium text-kazain-muted">Kamar terisi</p>
+                <p id="stat-occupied" class="mt-3 text-3xl font-semibold tracking-tight text-kazain-text">{{ $occupiedCount }}</p>
+            </div>
 
             {{-- Kamar Dibersihkan --}}
-            <a href="{{ route($roomStatusRoute) }}" class="group min-w-0 rounded-2xl border border-kazain-border bg-gray-100 p-4 shadow-sm transition hover:border-kazain-primary/30 hover:shadow-md focus:outline-none focus-visible:ring-4 focus-visible:ring-kazain-primary/15 sm:p-6">
-                <div>
-                    <p class="text-sm font-medium text-kazain-muted truncate">Dibersihkan</p>
-                    <p id="stat-cleaning" class="mt-3 text-3xl font-semibold tracking-tight text-kazain-text">{{ $cleaningCount }}</p>
-                </div>
-            </a>
+            <div class="min-w-0 rounded-2xl border border-kazain-border bg-gray-100 p-4 shadow-sm sm:p-6">
+                <p class="text-sm font-medium text-kazain-muted truncate">Dibersihkan</p>
+                <p id="stat-cleaning" class="mt-3 text-3xl font-semibold tracking-tight text-kazain-text">{{ $cleaningCount }}</p>
+            </div>
 
             {{-- Check-in Hari Ini --}}
-            <a href="{{ route($bookingIndexRoute) }}" class="group min-w-0 rounded-2xl border border-kazain-border bg-gray-100 p-4 shadow-sm transition hover:border-kazain-primary/30 hover:shadow-md focus:outline-none focus-visible:ring-4 focus-visible:ring-kazain-primary/15 sm:p-6">
-                <div>
-                    <p class="text-sm font-medium text-kazain-muted">Check-in hari ini</p>
-                    <p id="stat-checkin" class="mt-3 text-3xl font-semibold tracking-tight text-kazain-text">{{ $todayCheckInCount }}</p>
-                </div>
-            </a>
+            <div class="min-w-0 rounded-2xl border border-kazain-border bg-gray-100 p-4 shadow-sm sm:p-6">
+                <p class="text-sm font-medium text-kazain-muted">Check-in hari ini</p>
+                <p id="stat-checkin" class="mt-3 text-3xl font-semibold tracking-tight text-kazain-text">{{ $todayCheckInCount }}</p>
+            </div>
 
             {{-- Check-out Hari Ini --}}
-            <a href="{{ route($bookingIndexRoute) }}" class="group min-w-0 rounded-2xl border border-kazain-border bg-gray-100 p-4 shadow-sm transition hover:border-kazain-primary/30 hover:shadow-md focus:outline-none focus-visible:ring-4 focus-visible:ring-kazain-primary/15 sm:p-6">
-                <div>
-                    <p class="text-sm font-medium text-kazain-muted">Check-out hari ini</p>
-                    <p id="stat-checkout" class="mt-3 text-3xl font-semibold tracking-tight text-kazain-text">{{ $todayCheckOutCount }}</p>
-                </div>
-            </a>
+            <div class="min-w-0 rounded-2xl border border-kazain-border bg-gray-100 p-4 shadow-sm sm:p-6">
+                <p class="text-sm font-medium text-kazain-muted">Check-out hari ini</p>
+                <p id="stat-checkout" class="mt-3 text-3xl font-semibold tracking-tight text-kazain-text">{{ $todayCheckOutCount }}</p>
+            </div>
 
         </section>
 
