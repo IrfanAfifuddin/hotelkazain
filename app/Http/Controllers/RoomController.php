@@ -141,12 +141,21 @@ class RoomController extends Controller
             'hours' => 'required|integer|min:1|max:24',
         ]);
 
+        $now = Carbon::now('Asia/Jakarta');
+
         $booking = Booking::query()
             ->where(function ($query) use ($room): void {
                 $query->where('room_id', $room->id)
                     ->orWhereHas('rooms', fn ($q) => $q->where('rooms.id', $room->id));
             })
-            ->where('booking_status', 'Check-in')
+            ->where(function ($query) use ($now): void {
+                $query->where('booking_status', 'Check-in')
+                    ->orWhere(function ($q) use ($now): void {
+                        $q->where('booking_status', 'Confirmed')
+                            ->where('check_in_time', '<=', $now)
+                            ->where('check_out_time', '>', $now);
+                    });
+            })
             ->latest('check_in_time')
             ->first();
 
@@ -173,6 +182,17 @@ class RoomController extends Controller
             DB::transaction(function () use ($booking, $bookingRoomIds, $hours, $currentCheckOut, $newCheckOut, $additionalPrice): void {
                 // Query pertama di transaksi: kunci kamar (urut id) sebelum cek overlap.
                 Room::whereIn('id', $bookingRoomIds)->orderBy('id')->lockForUpdate()->get(['id']);
+
+                $booking = Booking::query()->with(['rooms', 'room'])->whereKey($booking->id)->lockForUpdate()->firstOrFail();
+
+                if ($booking->booking_status !== 'Check-in' && ! $booking->isInProgress()) {
+                    throw ValidationException::withMessages(['extend' => 'Kamar tidak memiliki booking aktif untuk diperpanjang.']);
+                }
+
+                // Jemput booking Confirmed yang sudah berjalan; rollback bila extend gagal.
+                if ($booking->booking_status === 'Confirmed') {
+                    $booking->startStay();
+                }
 
                 $conflict = array_intersect(
                     $bookingRoomIds,

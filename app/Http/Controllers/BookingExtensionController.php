@@ -13,13 +13,50 @@ use Illuminate\View\View;
 
 class BookingExtensionController extends Controller
 {
-    public function create(Booking $booking): View
+    public function create(Booking $booking): View|RedirectResponse
     {
         $booking->load(['customer', 'rooms']);
 
-        abort_unless($booking->booking_status === 'Check-in', 422, 'Hanya pemesanan aktif yang dapat diperpanjang.');
+        $rejection = $this->rejectionMessage($booking);
+
+        if ($rejection !== null) {
+            return $this->rejectedResponse($rejection);
+        }
 
         return view('bookings.extend', compact('booking'));
+    }
+
+    /**
+     * Pesan penolakan jika booking tidak boleh diperpanjang; null jika boleh.
+     * Boleh: Check-in, atau Confirmed yang jamnya sedang berjalan.
+     */
+    private function rejectionMessage(Booking $booking): ?string
+    {
+        if ($booking->booking_status === 'Check-in' || $booking->isInProgress()) {
+            return null;
+        }
+
+        if ($booking->booking_status === 'Confirmed') {
+            return $booking->check_in_time->greaterThan(now('Asia/Jakarta'))
+                ? 'Pemesanan belum dimulai, jadi belum bisa diperpanjang.'
+                : 'Waktu pemesanan sudah lewat, jadi tidak bisa diperpanjang.';
+        }
+
+        return match ($booking->booking_status) {
+            'Pending' => 'Pemesanan masih menunggu pembayaran, jadi tidak bisa diperpanjang.',
+            'Expired' => 'Pemesanan sudah kedaluwarsa, jadi tidak bisa diperpanjang.',
+            'Cancelled' => 'Pemesanan sudah dibatalkan, jadi tidak bisa diperpanjang.',
+            'Check-out' => 'Tamu sudah check-out, jadi pemesanan tidak bisa diperpanjang.',
+            default => 'Status pemesanan tidak memungkinkan perpanjangan.',
+        };
+    }
+
+    private function rejectedResponse(string $message): RedirectResponse
+    {
+        $prefix = auth()->user()->role === 'Admin' ? 'admin' : 'receptionist';
+
+        return redirect()->route($prefix.'.status-kamar.index')
+            ->withErrors(['extend' => $message]);
     }
 
     public function store(Request $request, Booking $booking): RedirectResponse
@@ -31,7 +68,11 @@ class BookingExtensionController extends Controller
         ]);
 
         $booking->load(['rooms', 'customer']);
-        abort_unless($booking->booking_status === 'Check-in', 422, 'Hanya pemesanan aktif yang dapat diperpanjang.');
+        $rejection = $this->rejectionMessage($booking);
+
+        if ($rejection !== null) {
+            return $this->rejectedResponse($rejection);
+        }
 
         $duration = (int) $validated['duration_hours'];
         if ($validated['extension_type'] === 'Short Time' && ! in_array($duration, [5, 8], true)) {
@@ -49,12 +90,44 @@ class BookingExtensionController extends Controller
             ->map(fn (int|string $roomId): int => (int) $roomId)
             ->all();
 
-        $amount = DB::transaction(function () use ($booking, $validated, $duration, $roomIds): int {
-            // Query pertama di transaksi: kunci kamar (urut id) sebelum cek overlap.
+        try {
+            $amount = $this->storeExtension($booking, $validated, $duration, $roomIds);
+        } catch (ValidationException $exception) {
+            if (array_key_exists('extend', $exception->errors())) {
+                return $this->rejectedResponse($exception->errors()['extend'][0]);
+            }
+
+            throw $exception;
+        }
+
+        $prefix = auth()->user()->role === 'Admin' ? 'admin' : 'receptionist';
+
+        return redirect()->route($prefix.'.pemesanan.index')->with('success', 'Extend berhasil disimpan. Total biaya: Rp '.number_format($amount, 0, ',', '.'));
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @param  array<int, int>  $roomIds
+     */
+    private function storeExtension(Booking $booking, array $validated, int $duration, array $roomIds): int
+    {
+        return DB::transaction(function () use ($booking, $validated, $duration, $roomIds): int {
+            // Urutan lock sama dengan auto check-in: kamar (urut id) dulu, lalu booking.
             Room::whereIn('id', $roomIds)->orderBy('id')->lockForUpdate()->get(['id']);
 
-            $booking->refresh();
-            abort_unless($booking->booking_status === 'Check-in', 422, 'Hanya pemesanan aktif yang dapat diperpanjang.');
+            $booking = Booking::query()->with(['rooms', 'room', 'customer'])->whereKey($booking->id)->lockForUpdate()->firstOrFail();
+
+            $rejection = $this->rejectionMessage($booking);
+
+            if ($rejection !== null) {
+                throw ValidationException::withMessages(['extend' => $rejection]);
+            }
+
+            // Scheduler bisa terlambat: jemput booking Confirmed yang sudah berjalan.
+            // Jika extend gagal di bawah, transaksi rollback dan status ikut batal.
+            if ($booking->booking_status === 'Confirmed') {
+                $booking->startStay();
+            }
 
             $checkoutBefore = $booking->check_out_time->copy();
             $checkoutAfter = $validated['extension_type'] === 'Full Day'
@@ -106,9 +179,5 @@ class BookingExtensionController extends Controller
 
             return $amount;
         });
-
-        $prefix = auth()->user()->role === 'Admin' ? 'admin' : 'receptionist';
-
-        return redirect()->route($prefix.'.pemesanan.index')->with('success', 'Extend berhasil disimpan. Total biaya: Rp '.number_format($amount, 0, ',', '.'));
     }
 }

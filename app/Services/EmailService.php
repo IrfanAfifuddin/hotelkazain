@@ -29,7 +29,7 @@ class EmailService
      */
     public function sendBookingCode(Booking $booking): void
     {
-        if ($booking->payment_status !== 'Paid' || $booking->booking_status !== 'Confirmed') {
+        if ($booking->payment_status !== 'Paid' || ! in_array($booking->booking_status, ['Confirmed', 'Check-in', 'Check-out'], true)) {
             throw new LogicException('A booking code can only be emailed after a confirmed payment.');
         }
 

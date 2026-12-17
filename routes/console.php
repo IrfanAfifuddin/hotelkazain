@@ -26,6 +26,8 @@ Artisan::command('bookings:expire-pending', function () {
 
 // Sync room status every minute
 Schedule::call(function () {
+    Booking::startDueBookings();
+
     Room::chunkById(100, function ($rooms) {
         foreach ($rooms as $room) {
             $room->syncStatus();

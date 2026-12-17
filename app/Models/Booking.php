@@ -11,6 +11,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class Booking extends Model
 {
@@ -65,6 +68,96 @@ class Booking extends Model
         return $this->payment_status === 'Pending'
             && $this->payment_expires_at !== null
             && $this->payment_expires_at->lessThanOrEqualTo(now());
+    }
+
+    /**
+     * Booking Confirmed yang jam menginapnya sedang berjalan.
+     */
+    public function scopeInProgress(Builder $query): void
+    {
+        $now = Carbon::now('Asia/Jakarta');
+
+        $query
+            ->where('booking_status', 'Confirmed')
+            ->where('check_in_time', '<=', $now)
+            ->where('check_out_time', '>', $now);
+    }
+
+    public function isInProgress(): bool
+    {
+        $now = Carbon::now('Asia/Jakarta');
+
+        return $this->booking_status === 'Confirmed'
+            && $this->check_in_time->lessThanOrEqualTo($now)
+            && $this->check_out_time->greaterThan($now);
+    }
+
+    /**
+     * ID kamar yang masih dihuni booking ini (belum early check-out), urut ID.
+     *
+     * @return array<int, int>
+     */
+    public function activeRoomIds(): array
+    {
+        return $this->roomsIncludingPrimary()
+            ->filter(fn (Room $room): bool => data_get($room, 'pivot.checked_out_at') === null)
+            ->pluck('id')
+            ->map(fn (int|string $roomId): int => (int) $roomId)
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Ubah booking menjadi Check-in dan kamar aktifnya menjadi Occupied.
+     * Panggil di dalam transaksi setelah kamar dan booking dikunci.
+     */
+    public function startStay(): void
+    {
+        $this->update(['booking_status' => 'Check-in']);
+
+        Room::whereIn('id', $this->activeRoomIds())->update(['room_status' => 'Occupied']);
+    }
+
+    /**
+     * Check-in otomatis untuk seluruh booking Confirmed yang jamnya sudah mulai.
+     * Satu transaksi per booking; kunci kamar (urut ID) dulu, baru booking. Aman dijalankan berulang.
+     */
+    public static function startDueBookings(): int
+    {
+        $started = 0;
+
+        foreach (self::query()->inProgress()->pluck('id') as $bookingId) {
+            try {
+                $started += DB::transaction(function () use ($bookingId): int {
+                    $candidate = self::query()->with(['rooms', 'room'])->find($bookingId);
+
+                    if (! $candidate) {
+                        return 0;
+                    }
+
+                    Room::whereIn('id', $candidate->activeRoomIds())->orderBy('id')->lockForUpdate()->get(['id']);
+
+                    $booking = self::query()->with(['rooms', 'room'])->whereKey($bookingId)->lockForUpdate()->first();
+
+                    if (! $booking || ! $booking->isInProgress()) {
+                        return 0;
+                    }
+
+                    $booking->startStay();
+
+                    return 1;
+                });
+            } catch (Throwable $exception) {
+                Log::error('Auto check-in gagal untuk booking.', [
+                    'booking_id' => $bookingId,
+                    'message' => $exception->getMessage(),
+                ]);
+            }
+        }
+
+        return $started;
     }
 
     public function scopeActiveOverlapping(Builder $query, CarbonInterface $start, CarbonInterface $end): void

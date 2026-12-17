@@ -7,6 +7,7 @@ use App\Models\Booking;
 use App\Models\Customer;
 use App\Models\Room;
 use App\PaymentGatewayException;
+use App\Services\EmailService;
 use App\Services\PaymentService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -624,6 +625,37 @@ class CustomerPaymentTest extends TestCase
         ]);
 
         $response->assertServiceUnavailable();
+    }
+
+    public function test_settlement_does_not_revert_check_in_or_check_out_status_but_marks_paid(): void
+    {
+        foreach (['Check-in', 'Check-out'] as $index => $status) {
+            $booking = $this->createPendingBooking('9'.$index);
+            $booking->forceFill(['booking_status' => $status, 'midtrans_order_id' => 'KZN-PAY-'.$index, 'booking_code' => 'KZN-90000'.$index])->save();
+            Mail::fake();
+
+            $this->postJson('/payments/midtrans/notifications', $this->notificationFor($booking->fresh(), 'settlement'))->assertOk();
+            $this->postJson('/payments/midtrans/notifications', $this->notificationFor($booking->fresh(), 'settlement'))->assertOk();
+
+            $this->assertDatabaseHas('bookings', [
+                'id' => $booking->id,
+                'booking_status' => $status,
+                'payment_status' => 'Paid',
+            ]);
+        }
+    }
+
+    public function test_booking_code_email_is_sent_once_for_booking_already_auto_checked_in(): void
+    {
+        $booking = $this->createPendingBooking();
+        $booking->forceFill(['booking_status' => 'Check-in', 'payment_status' => 'Paid'])->save();
+        Mail::fake();
+
+        $service = app(EmailService::class);
+        $service->sendBookingCode($booking->fresh());
+        $service->sendBookingCode($booking->fresh());
+
+        Mail::assertSentTimes(PaymentConfirmationMail::class, 1);
     }
 
     private function createPendingBooking(string $roomNumber = '07'): Booking

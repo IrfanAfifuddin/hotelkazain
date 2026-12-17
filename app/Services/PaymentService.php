@@ -356,16 +356,21 @@ class PaymentService
                     'gross_amount' => $grossAmount,
                 ]);
             } elseif ($isPaid) {
-                $booking->forceFill([
+                $paidAttributes = [
                     'payment_status' => 'Paid',
-                    'booking_status' => 'Confirmed',
                     'payment_time' => isset($status['transaction_time'])
                         ? CarbonImmutable::parse($status['transaction_time'])
                         : now(),
                     'midtrans_transaction_id' => $status['transaction_id'] ?? null,
                     'midtrans_transaction_status' => $transactionStatus,
                     'midtrans_fraud_status' => $fraudStatus,
-                ])->save();
+                ];
+
+                if (! in_array($booking->booking_status, ['Check-in', 'Check-out'], true)) {
+                    $paidAttributes['booking_status'] = 'Confirmed';
+                }
+
+                $booking->forceFill($paidAttributes)->save();
             } elseif ($transactionStatus === 'expire') {
                 $booking->forceFill([
                     'payment_status' => 'Expired',

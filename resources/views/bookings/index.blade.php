@@ -317,7 +317,7 @@
 <td class="whitespace-nowrap px-6 py-4 font-semibold text-kazain-text">Rp {{ number_format($b->grand_total, 0, ',', '.') }}</td>
                             <td class="whitespace-nowrap px-4 py-4 text-right">
                                 <div class="inline-flex items-center justify-end gap-2">
-                                    @if ($b->booking_status === 'Check-in')
+                                    @if ($b->booking_status === 'Check-in' || $b->isInProgress())
                                         <a href="{{ $isAdmin ? route('admin.pemesanan.extend.create', $b) : route('receptionist.pemesanan.extend.create', $b) }}" class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100 transition" title="Perpanjang">
                                             <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
                                             Extend
