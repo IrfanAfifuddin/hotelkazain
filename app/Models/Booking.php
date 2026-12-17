@@ -160,6 +160,70 @@ class Booking extends Model
         return $started;
     }
 
+    /**
+     * Check-out otomatis untuk booking Check-in yang check_out_time-nya sudah lewat.
+     * Tidak mengubah room_status; sinkron kamar yang mengisinya dari computed_status.
+     * Satu transaksi per booking; kunci kamar (urut ID) dulu, lalu booking. Aman dijalankan berulang.
+     */
+    public static function finishDueBookings(): int
+    {
+        $finished = 0;
+
+        $candidateIds = self::query()
+            ->where('booking_status', 'Check-in')
+            ->where('check_out_time', '<=', Carbon::now('Asia/Jakarta'))
+            ->pluck('id');
+
+        foreach ($candidateIds as $bookingId) {
+            try {
+                $finished += DB::transaction(function () use ($bookingId): int {
+                    $candidate = self::query()->with(['rooms', 'room'])->find($bookingId);
+
+                    if (! $candidate) {
+                        return 0;
+                    }
+
+                    $roomIds = $candidate->roomsIncludingPrimary()
+                        ->pluck('id')
+                        ->map(fn (int|string $roomId): int => (int) $roomId)
+                        ->unique()
+                        ->sort()
+                        ->values()
+                        ->all();
+
+                    Room::whereIn('id', $roomIds)->orderBy('id')->lockForUpdate()->get(['id']);
+
+                    $booking = self::query()->whereKey($bookingId)->lockForUpdate()->first();
+
+                    if (! $booking
+                        || $booking->booking_status !== 'Check-in'
+                        || $booking->check_out_time->greaterThan(Carbon::now('Asia/Jakarta'))) {
+                        return 0;
+                    }
+
+                    DB::table('booking_rooms')
+                        ->where('booking_id', $booking->id)
+                        ->whereNull('checked_out_at')
+                        ->update([
+                            'checked_out_at' => $booking->check_out_time,
+                            'updated_at' => Carbon::now('Asia/Jakarta'),
+                        ]);
+
+                    $booking->update(['booking_status' => 'Check-out']);
+
+                    return 1;
+                });
+            } catch (Throwable $exception) {
+                Log::error('Auto check-out gagal untuk booking.', [
+                    'booking_id' => $bookingId,
+                    'message' => $exception->getMessage(),
+                ]);
+            }
+        }
+
+        return $finished;
+    }
+
     public function scopeActiveOverlapping(Builder $query, CarbonInterface $start, CarbonInterface $end): void
     {
         $query

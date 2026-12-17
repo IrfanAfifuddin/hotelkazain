@@ -63,16 +63,18 @@ class Room extends Model
             return 'Cleaning';
         }
 
+        // Booking aktif didahulukan dari masa Cleaning otomatis: booking berikutnya yang
+        // mulai tepat saat booking sebelumnya selesai tidak boleh tampil sebagai Cleaning.
+        // Kamar yang sudah early check-out tidak dianggap aktif (lihat getActiveBookingAttribute).
+        $activeBooking = $this->getActiveBookingAttribute();
+        if ($activeBooking) {
+            return 'Occupied';
+        }
+
         // Cleaning takes precedence over manual 'Available' status,
         // unless staff marked cleaning finished after the checkout.
         if ($this->getRecentCheckout()) {
             return 'Cleaning';
-        }
-
-        // 3. Check for active booking
-        $activeBooking = $this->getActiveBookingAttribute();
-        if ($activeBooking) {
-            return 'Occupied';
         }
 
         // Cleaning hanya diturunkan dari check-out terakhir (1 jam), bukan dari kolom room_status,
