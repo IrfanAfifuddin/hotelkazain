@@ -434,7 +434,6 @@ class BookingController extends Controller
                 'string',
                 'email:rfc,dns',
                 'max:255',
-                Rule::unique('customers', 'email')->ignore($booking->customer_id),
                 new EmailDomainIsAllowed,
             ],
             'room_ids' => 'required|array|min:1',
@@ -451,7 +450,6 @@ class BookingController extends Controller
             'phone_number.numeric' => 'Nomor telepon harus berupa angka.',
             'phone_number.digits_between' => 'Nomor telepon harus antara 10 sampai 15 digit.',
             'email.email' => 'Domain email tidak valid atau tidak aktif.',
-            'email.unique' => 'Email sudah digunakan oleh data customer lain. Gunakan email lain.',
         ]);
 
         return DB::transaction(function () use ($request, $booking, $currentRoomIds, $isSingleRoom) {

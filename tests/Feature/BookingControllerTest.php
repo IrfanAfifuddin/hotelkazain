@@ -428,7 +428,7 @@ class BookingControllerTest extends TestCase
         $this->assertDatabaseCount('bookings', 1);
     }
 
-    public function test_update_rejects_email_used_by_another_customer_with_validation_message(): void
+    public function test_update_accepts_email_that_other_customer_already_uses(): void
     {
         $booking = $this->createExistingBooking($this->room, '2027-01-18 10:00:00', '2027-01-18 15:00:00');
         $otherCustomer = Customer::create([
@@ -437,28 +437,105 @@ class BookingControllerTest extends TestCase
             'email' => 'sudah-ada@gmail.com',
         ]);
 
-        $response = $this->actingAs($this->admin)
-            ->putJson(route('admin.pemesanan.update', $booking), [
-                'customer_name' => 'Nama Diperbarui',
-                'phone_number' => '081234567891',
-                'email' => $otherCustomer->email,
-                'room_ids' => [$this->room->id],
-                'booking_type' => 'Short Time 5 Jam',
-                'check_in_time' => '2027-01-18 10:00:00',
-                'check_out_time' => '2027-01-18 15:00:00',
-                'booking_status' => 'Confirmed',
-                'payment_status' => 'Paid',
-                'payment_method' => 'Cash',
-            ]);
+        $payload = array_merge($this->updatePayload($booking, [$this->room->id]), [
+            'customer_name' => 'Nama Diperbarui',
+            'email' => $otherCustomer->email,
+        ]);
 
-        $response->assertUnprocessable()
-            ->assertJsonValidationErrors([
-                'email' => 'Email sudah digunakan oleh data customer lain. Gunakan email lain.',
-            ]);
+        $this->actingAs($this->admin)
+            ->putJson(route('admin.pemesanan.update', $booking), $payload)
+            ->assertRedirect(route('admin.pemesanan.index'));
 
-        $this->assertSame('existing0@gmail.com', $booking->customer->fresh()->email);
+        $this->assertSame('sudah-ada@gmail.com', $booking->customer->fresh()->email);
+        $this->assertSame('Nama Diperbarui', $booking->customer->fresh()->customer_name);
         $this->assertSame('Customer Lain', $otherCustomer->fresh()->customer_name);
+        $this->assertSame('081222222222', $otherCustomer->fresh()->phone_number);
         $this->assertDatabaseCount('customers', 2);
+    }
+
+    /**
+     * Booking dan customer sengaja memiliki ID berbeda (meniru kasus produksi booking 51/customer 46).
+     */
+    private function bookingWithDifferentIds(): array
+    {
+        foreach (range(1, 3) as $i) {
+            Customer::create([
+                'customer_name' => 'Pengisi '.$i,
+                'phone_number' => '08133333333'.$i,
+                'email' => 'pengisi'.$i.'@gmail.com',
+            ]);
+        }
+
+        $bystander = Customer::create([
+            'customer_name' => 'Customer Lain',
+            'phone_number' => '081222222222',
+            'email' => 'sama@gmail.com',
+        ]);
+
+        $booking = $this->createExistingBooking($this->room, '2027-01-18 10:00:00', '2027-01-18 15:00:00');
+        $booking->customer->update(['email' => 'sama@gmail.com']);
+
+        $this->assertNotSame($booking->id, $booking->customer_id);
+
+        return [$booking, $bystander];
+    }
+
+    public function test_update_without_changing_email_succeeds_when_booking_and_customer_ids_differ(): void
+    {
+        [$booking, $bystander] = $this->bookingWithDifferentIds();
+
+        $this->actingAs($this->admin)
+            ->putJson(route('admin.pemesanan.update', $booking), $this->updatePayload($booking, [$this->room->id]))
+            ->assertRedirect(route('admin.pemesanan.index'));
+
+        $this->assertSame('sama@gmail.com', $booking->customer->fresh()->email);
+        $this->assertSame('Customer Lain', $bystander->fresh()->customer_name);
+        $this->assertSame('sama@gmail.com', $bystander->fresh()->email);
+        $this->assertDatabaseCount('customers', 5);
+    }
+
+    public function test_update_can_move_room_when_booking_and_customer_ids_differ(): void
+    {
+        [$booking, $bystander] = $this->bookingWithDifferentIds();
+        $target = $this->secondRoom();
+
+        $this->actingAs($this->admin)
+            ->putJson(route('admin.pemesanan.update', $booking), $this->updatePayload($booking, [$target->id]))
+            ->assertRedirect(route('admin.pemesanan.index'));
+
+        $this->assertSame($target->id, $booking->fresh()->room_id);
+        $this->assertSame([$target->id], $booking->fresh()->rooms()->pluck('rooms.id')->all());
+        $this->assertSame('sama@gmail.com', $bystander->fresh()->email);
+    }
+
+    public function test_update_can_change_to_new_email_without_touching_other_customers(): void
+    {
+        [$booking, $bystander] = $this->bookingWithDifferentIds();
+
+        $this->actingAs($this->admin)
+            ->putJson(route('admin.pemesanan.update', $booking), array_merge(
+                $this->updatePayload($booking, [$this->room->id]),
+                ['email' => 'baru@gmail.com'],
+            ))
+            ->assertRedirect(route('admin.pemesanan.index'));
+
+        $this->assertSame('baru@gmail.com', $booking->customer->fresh()->email);
+        $this->assertSame('sama@gmail.com', $bystander->fresh()->email);
+        $this->assertSame('Customer Lain', $bystander->fresh()->customer_name);
+        $this->assertDatabaseCount('customers', 5);
+    }
+
+    public function test_update_still_rejects_invalid_email_format(): void
+    {
+        $booking = $this->createExistingBooking($this->room, '2027-01-18 10:00:00', '2027-01-18 15:00:00');
+
+        $this->actingAs($this->admin)
+            ->putJson(route('admin.pemesanan.update', $booking), array_merge(
+                $this->updatePayload($booking, [$this->room->id]),
+                ['email' => 'bukan-email'],
+            ))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('email');
     }
 
     public function test_update_allows_editing_booking_after_check_in_time(): void
