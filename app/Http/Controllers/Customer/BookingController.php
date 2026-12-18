@@ -11,6 +11,7 @@ use App\Services\PaymentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class BookingController extends Controller
@@ -23,6 +24,13 @@ class BookingController extends Controller
             'booking_type' => ['sometimes', 'required_with:check_in_time', 'in:Short Time,Full Day'],
             'duration_hours' => ['sometimes', 'required_with:check_in_time', 'integer', 'in:5,8,24'],
         ]);
+
+        if (isset($validated['date'], $validated['check_in_time'])
+            && AvailabilityService::hasCheckInPassed($validated['date'], $validated['check_in_time'])) {
+            throw ValidationException::withMessages([
+                'check_in_time' => AvailabilityService::CHECK_IN_PASSED_MESSAGE,
+            ]);
+        }
 
         $availability = $availabilityService->checkAvailability(
             $validated['date'] ?? now()->toDateString(),
@@ -83,8 +91,18 @@ class BookingController extends Controller
         ], 201);
     }
 
-    public function checkout(AvailabilityService $availabilityService): View
+    public function checkout(Request $request, AvailabilityService $availabilityService): View
     {
-        return view('customer.checkout', ['roomTypes' => $availabilityService->roomTypes()]);
+        $date = (string) $request->query('check_in_date', '');
+        $time = (string) $request->query('check_in_time', '');
+
+        $checkInPassed = preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) === 1
+            && preg_match('/^\d{2}:\d{2}$/', $time) === 1
+            && AvailabilityService::hasCheckInPassed($date, $time);
+
+        return view('customer.checkout', [
+            'roomTypes' => $availabilityService->roomTypes(),
+            'checkInPassed' => $checkInPassed,
+        ]);
     }
 }

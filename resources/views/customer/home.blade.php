@@ -30,13 +30,13 @@
     // Ikon memakai path SVG (stroke) agar tidak perlu library tambahan.
     $fasilitas = [
         ['label' => 'Kamar Mandi Dalam', 'icon' => '<path d="M9 6 6.5 3.5a1.5 1.5 0 0 0-1-.5C4.683 3 4 3.683 4 4.5V17a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/><path d="M10 5 8 7"/><path d="M2 12h20"/><path d="M7 19v2"/><path d="M17 19v2"/>'],
-        ['label' => 'Air Panas (Water Heater)', 'icon' => '<path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/>'],
+        ['label' => 'Air Panas (Water Heater)', 'icon' => '<rect x="6" y="2" width="12" height="15" rx="3"/><circle cx="12" cy="6.5" r="1.5"/><path d="M10 17v5"/><path d="M14 17v5"/>'],
         ['label' => 'AC', 'icon' => '<path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/><path d="M9.6 4.6A2 2 0 1 1 11 8H2"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2"/>'],
         ['label' => 'Wi-Fi Gratis', 'icon' => '<path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.86a10 10 0 0 1 14 0"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/>'],
         ['label' => 'Handuk Bersih', 'icon' => '<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>'],
-        ['label' => 'Perlengkapan Mandi', 'icon' => '<path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0l1.58 6.14a2 2 0 0 0 1.44 1.44l6.14 1.58a.5.5 0 0 1 0 .96l-6.14 1.58a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/>'],
-        ['label' => 'Tisu', 'icon' => '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>'],
-        ['label' => 'Air Mineral', 'icon' => '<path d="M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05z"/><path d="M12.56 6.6A10.97 10.97 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97"/>'],
+        ['label' => 'Perlengkapan Mandi', 'icon' => '<rect x="3" y="11" width="10" height="11" rx="2"/><path d="M8 11V8"/><path d="M8 8V5h3"/><rect x="16.5" y="2" width="3" height="7" rx="1"/><path d="M18 9v13"/>'],
+        ['label' => 'Tisu', 'icon' => '<rect x="3" y="12" width="18" height="9" rx="2"/><path d="M8 16.5h8"/><path d="M8.5 12c0-3 1-6 3.5-8 2.5 2 3.5 5 3.5 8"/>'],
+        ['label' => 'Air Mineral', 'icon' => '<path d="M10 2h4v3h-4z"/><path d="M9 5h6l1 4v11a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V9z"/><path d="M8 14h8"/>'],
         ['label' => 'Kopi & Teh Gratis', 'icon' => '<path d="M10 2v2"/><path d="M14 2v2"/><path d="M6 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/>'],
         ['label' => 'Smart TV', 'icon' => '<rect width="20" height="15" x="2" y="7" rx="2"/><path d="m17 2-5 5-5-5"/>'],
     ];
@@ -53,23 +53,26 @@
         ['nama' => 'Malioboro', 'kategori' => 'Belanja & Kuliner', 'jarak' => '± 3 km',
          'foto' => 'malioboro.jpg', 'kredit' => 'Foto: Terryosano1', 'lisensi' => 'CC0',
          'sumber' => 'https://commons.wikimedia.org/wiki/File:Papan_Jalan_Malioboro_-_2024.jpg'],
-        ['nama' => 'Pantai Parangtritis', 'kategori' => 'Pantai', 'jarak' => '± 25 km',
-         'foto' => 'parangtritis.jpg', 'kredit' => 'Foto: Jones Averino', 'lisensi' => 'CC BY-SA 4.0',
-         'sumber' => 'https://commons.wikimedia.org/wiki/File:Pantai_Parangtritis.jpg'],
-        ['nama' => 'Bandara YIA', 'kategori' => 'Transportasi', 'jarak' => '± 40 km',
-         'foto' => 'bandara-yia.jpg', 'kredit' => 'Foto: Zhou Guanhuai', 'lisensi' => 'CC0',
-         'sumber' => 'https://commons.wikimedia.org/wiki/File:Yogyakarta_International_Airport_Main_Entrance.jpg'],
+        ['nama' => 'Stasiun Tugu (Stasiun Yogyakarta)', 'kategori' => 'Transportasi', 'jarak' => '± 3,5 km',
+         'foto' => 'stasiun-tugu.jpg', 'kredit' => 'Foto: Candramawa99', 'lisensi' => 'CC0',
+         'sumber' => 'https://commons.wikimedia.org/wiki/File:Bangunan_depan_Stasiun_Tugu_Yogyakarta.jpg'],
+        ['nama' => 'Benteng Vredeburg', 'kategori' => 'Museum', 'jarak' => '± 3 km',
+         'foto' => 'benteng-vredeburg.jpg', 'kredit' => 'Foto: PenaTulip', 'lisensi' => 'CC0',
+         'sumber' => 'https://commons.wikimedia.org/wiki/File:Museum_Benteng_Vredeburg.jpg'],
     ];
 
+    // Penanda **teks** pada jawaban FAQ ditebalkan; sisanya tetap di-escape.
+    $tebalkan = fn (string $teks) => preg_replace('/\*\*(.+?)\*\*/', '<strong class="font-semibold text-gray-900">$1</strong>', e($teks));
+
     $faq = [
-        ['q' => 'Apakah tersedia parkir untuk mobil?', 'icon' => '<path d="M19 17h2v-4l-2-5H5L3 13v4h2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/><path d="M9 17h6"/>', 'a' => 'Saat ini Kazain Hotel hanya menyediakan parkir gratis untuk sepeda motor. Parkir untuk mobil belum tersedia.'],
-        ['q' => 'Apakah tersedia sarapan?', 'icon' => '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>', 'a' => 'Tidak, Kazain Hotel tidak menyediakan fasilitas sarapan. Namun kawasan Prawirotaman memiliki banyak warung makan, kafe, dan restoran yang mudah dijangkau dengan berjalan kaki.'],
-        ['q' => 'Jam berapa check-in dan check-out?', 'icon' => '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>', 'a' => 'Untuk pemesanan Full Day, check-in mulai pukul 14.00 dan check-out paling lambat pukul 12.00 keesokan harinya. Untuk Short Time (5 atau 8 jam), jam check-out mengikuti jam check-in yang Anda pilih.'],
-        ['q' => 'Apakah kamar dilengkapi AC dan air panas?', 'icon' => '<path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/><path d="M9.6 4.6A2 2 0 1 1 11 8H2"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2"/>', 'a' => 'Ya, semua kamar dilengkapi AC dan kamar mandi dalam dengan air panas (water heater).'],
-        ['q' => 'Apakah tersedia Wi-Fi di kamar?', 'icon' => '<path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.86a10 10 0 0 1 14 0"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/>', 'a' => 'Ya, tersedia Wi-Fi gratis yang dapat digunakan selama Anda menginap.'],
-        ['q' => 'Bolehkah membawa tamu dari luar masuk ke kamar?', 'icon' => '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>', 'a' => 'Demi kenyamanan dan keamanan seluruh tamu, silakan konfirmasi terlebih dahulu ke resepsionis sebelum membawa tamu dari luar.'],
-        ['q' => 'Apakah ada deposit saat menginap?', 'icon' => '<rect width="20" height="14" x="2" y="5" rx="2"/><circle cx="8" cy="12" r="2"/><path d="M14 10h4"/><path d="M14 14h4"/>', 'a' => 'Sebagai deposit, tamu wajib menitipkan KTP asli kepada resepsionis saat check-in. KTP akan dikembalikan saat check-out.'],
-        ['q' => 'Apakah pemesanan bisa dibatalkan?', 'icon' => '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>', 'a' => 'Pemesanan yang sudah dibayar tidak dapat dibatalkan dan dana tidak dapat dikembalikan. Mohon pastikan tanggal, jam, dan tipe kamar sudah sesuai sebelum melakukan pembayaran.'],
+        ['q' => 'Apakah tersedia parkir untuk mobil?', 'icon' => '<path d="M19 17h2v-4l-2-5H5L3 13v4h2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/><path d="M9 17h6"/>', 'a' => 'Saat ini Kazain Hotel hanya menyediakan parkir gratis untuk **sepeda motor**. Parkir untuk mobil belum tersedia.'],
+        ['q' => 'Apakah tersedia sarapan?', 'icon' => '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>', 'a' => '**Tidak**, Kazain Hotel tidak menyediakan fasilitas sarapan. Namun kawasan Prawirotaman memiliki banyak warung makan, kafe, dan restoran yang mudah dijangkau dengan berjalan kaki.'],
+        ['q' => 'Jam berapa check-in dan check-out?', 'icon' => '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>', 'a' => 'Untuk pemesanan Full Day, check-in mulai **pukul 14.00** dan check-out paling lambat **pukul 12.00** keesokan harinya. Untuk Short Time (5 atau 8 jam), jam check-out mengikuti jam check-in yang Anda pilih.'],
+        ['q' => 'Apakah kamar dilengkapi AC dan air panas?', 'icon' => '<path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/><path d="M9.6 4.6A2 2 0 1 1 11 8H2"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2"/>', 'a' => '**Ya**, semua kamar dilengkapi AC dan kamar mandi dalam dengan air panas (water heater).'],
+        ['q' => 'Apakah tersedia Wi-Fi di kamar?', 'icon' => '<path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.86a10 10 0 0 1 14 0"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/>', 'a' => '**Ya**, tersedia Wi-Fi gratis yang dapat digunakan selama Anda menginap.'],
+        ['q' => 'Bolehkah membawa tamu dari luar masuk ke kamar?', 'icon' => '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>', 'a' => 'Demi kenyamanan dan keamanan seluruh tamu, silakan **konfirmasi terlebih dahulu** ke resepsionis sebelum membawa tamu dari luar.'],
+        ['q' => 'Apakah ada deposit saat menginap?', 'icon' => '<rect width="20" height="14" x="2" y="5" rx="2"/><circle cx="8" cy="12" r="2"/><path d="M14 10h4"/><path d="M14 14h4"/>', 'a' => 'Sebagai deposit, tamu wajib menitipkan **KTP asli** kepada resepsionis saat check-in. KTP akan dikembalikan saat check-out.'],
+        ['q' => 'Apakah pemesanan bisa dibatalkan?', 'icon' => '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>', 'a' => 'Pemesanan yang sudah dibayar **tidak dapat dibatalkan** dan dana tidak dapat dikembalikan. Mohon pastikan tanggal, jam, dan tipe kamar sudah sesuai sebelum melakukan pembayaran.'],
     ];
 
     $kontak = [
@@ -266,7 +269,7 @@
                             </span>
                         </summary>
                         <div class="faq-answer mr-5 mb-5 ml-[4.75rem] pt-4 border-t border-[#EADFCB]">
-                            <p class="text-[15px] text-gray-600 leading-relaxed">{{ $item['a'] }}</p>
+                            <p class="text-[15px] text-gray-600 leading-relaxed">{!! $tebalkan($item['a']) !!}</p>
                         </div>
                     </details>
                 @endforeach

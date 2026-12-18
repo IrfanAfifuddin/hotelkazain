@@ -154,13 +154,18 @@
 
                     {{-- Pemilih jam bebas (jam & menit) untuk Short Time --}}
                     <div id="timePicker" class="mt-4">
-                        {{-- Preview jam besar --}}
-                        <div class="flex items-baseline justify-center gap-1 py-6 bg-gradient-to-br from-sand to-[#FCFAF7] rounded-2xl border border-black/5">
-                            <span id="previewHour" class="font-display text-5xl font-semibold text-gray-900 tabular-nums">--</span>
-                            <span class="text-4xl text-gray-400 -translate-y-1">:</span>
-                            <span id="previewMinute" class="font-display text-5xl font-semibold text-gray-900 tabular-nums">--</span>
+                        {{-- Jam besar: bisa diketik langsung (24 jam), tetap sinkron dengan roda --}}
+                        <div class="flex items-center justify-center gap-1 py-6 bg-gradient-to-br from-sand to-[#FCFAF7] rounded-2xl border border-black/5">
+                            <input id="hourInput" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" autocomplete="off" enterkeyhint="next"
+                                   placeholder="--" aria-label="Jam check-in (00-23)"
+                                   class="w-[1.9em] rounded-xl border border-transparent bg-transparent text-center font-display text-5xl font-semibold text-gray-900 tabular-nums outline-none transition placeholder:text-gray-300 hover:border-gray-200 focus:border-gold focus:bg-white focus:ring-4 focus:ring-gold/15">
+                            <span class="text-4xl text-gray-400 -translate-y-0.5" aria-hidden="true">:</span>
+                            <input id="minuteInput" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" autocomplete="off" enterkeyhint="done"
+                                   placeholder="--" aria-label="Menit check-in (00-59)"
+                                   class="w-[1.9em] rounded-xl border border-transparent bg-transparent text-center font-display text-5xl font-semibold text-gray-900 tabular-nums outline-none transition placeholder:text-gray-300 hover:border-gray-200 focus:border-gold focus:bg-white focus:ring-4 focus:ring-gold/15">
                             <span class="ml-2 text-sm font-medium text-gray-500">WIB</span>
                         </div>
+                        <p class="mt-2 text-center text-xs text-gray-500">Ketik jam (00-23) dan menit (00-59), atau geser roda di bawah.</p>
 
                         {{-- Dua roda putar: jam & menit --}}
                         <div class="mt-4 grid grid-cols-2 gap-4">
@@ -210,12 +215,6 @@
                         <svg class="mt-0.5 h-4 w-4 shrink-0 text-gray-400" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5m0-8h.01" /></svg>
                         <span>Batas pembayaran maksimal 20 menit dan tidak melewati waktu check-in. Jika check-in kurang dari 20 menit lagi, waktu bayar menjadi lebih singkat.</span>
                     </p>
-                </div>
-
-                {{-- Harga kamar --}}
-                <div class="p-6">
-                    <p class="text-xs font-semibold tracking-[0.2em] text-gold uppercase">Harga Kamar</p>
-                    <div id="priceCards" class="mt-3 grid gap-3 sm:grid-cols-2"></div>
                 </div>
             </div>
 
@@ -406,8 +405,8 @@
                 timePicker: $('timePicker'),
                 hourWheel: $('hourWheel'),
                 minuteWheel: $('minuteWheel'),
-                previewHour: $('previewHour'),
-                previewMinute: $('previewMinute'),
+                hourInput: $('hourInput'),
+                minuteInput: $('minuteInput'),
                 timeError: $('timeError'),
                 fullDayTimeInfo: $('fullDayTimeInfo'),
                 nightsMinus: $('nightsMinus'),
@@ -416,7 +415,6 @@
                 timeSummary: $('timeSummary'),
                 checkInLabel: $('checkInLabel'),
                 checkOutLabel: $('checkOutLabel'),
-                priceCards: $('priceCards'),
                 guestMinus: $('guestMinus'),
                 guestPlus: $('guestPlus'),
                 guestCount: $('guestCount'),
@@ -639,6 +637,15 @@
                 return `<div class="kz-wheel-pad"></div>${items}<div class="kz-wheel-pad"></div>`;
             }
 
+            const hourText = () => (state.hour === null ? '' : pad(state.hour));
+            const minuteText = () => (state.hour === null ? '' : pad(state.minute));
+
+            /** Samakan kolom ketik dengan state. Kolom yang sedang diketik dilewati kecuali force. */
+            function syncTimeInputs(force) {
+                if (force || document.activeElement !== el.hourInput) el.hourInput.value = hourText();
+                if (force || document.activeElement !== el.minuteInput) el.minuteInput.value = minuteText();
+            }
+
             function scrollWheelTo(wheel, index, key) {
                 const top = index * WHEEL_ITEM_HEIGHT;
                 if (Math.abs(wheel.scrollTop - top) < 2) return;
@@ -655,27 +662,12 @@
                 el.hourWheel.innerHTML = wheelItemsHtml(hours, state.hour, isHourSelectable);
                 el.minuteWheel.innerHTML = wheelItemsHtml(minutes, state.minute, isMinuteSelectable);
 
-                el.previewHour.textContent = state.hour === null ? '--' : pad(state.hour);
-                el.previewMinute.textContent = state.hour === null ? '--' : pad(state.minute);
+                syncTimeInputs(false);
 
                 if (state.hour !== null) {
                     scrollWheelTo(el.hourWheel, state.hour, 'hour');
                     scrollWheelTo(el.minuteWheel, state.minute, 'minute');
                 }
-            }
-
-            function renderPrices() {
-                const info = state.selectedDate ? getDayInfo(state.selectedDate) : { remaining: {} };
-                const unit = state.bookingType === 'full' ? 'per malam' : `per sesi · ${state.duration} jam`;
-
-                el.priceCards.innerHTML = ROOM_TYPES.map((room) => `
-                    <div class="bg-[#FCFAF7] border border-black/5 rounded-xl p-5">
-                        <p class="text-gray-600">${room.short_name}</p>
-                        <p class="mt-1 text-2xl font-bold text-gray-900">${rupiah(room.prices[priceKey()])}</p>
-                        <p class="mt-1 text-sm text-gray-400">${unit}</p>
-                        <p class="text-sm text-gray-400">Sisa: ${info.remaining[room.type] ?? 0} kamar</p>
-                    </div>
-                `).join('');
             }
 
             function renderGuests() {
@@ -839,7 +831,6 @@
                 renderDateSummary();
                 renderTypeCards();
                 renderTimePanel();
-                renderPrices();
                 renderGuests();
                 renderRooms();
                 restorePhotoSliders();
@@ -1075,6 +1066,57 @@
                 const value = Number(item.dataset.value);
                 if (item.parentElement.id === 'hourWheel') chooseHour(value, { guide: true });
                 else chooseMinute(value, { guide: true });
+            });
+
+            // Input ketik jam & menit. Angka tidak diubah selama mengetik; baru diterapkan setelah
+            // dua digit, Enter, atau pindah kolom. Nilai yang sama dengan state diabaikan sehingga
+            // roda dan input tidak saling memicu berulang.
+            function commitTimeInput(key) {
+                const input = key === 'hour' ? el.hourInput : el.minuteInput;
+                const raw = input.value.trim();
+                const current = key === 'hour' ? hourText() : minuteText();
+
+                if (raw === '' || Number(raw) === Number(current) && current !== '') {
+                    syncTimeInputs(true);
+                    return;
+                }
+
+                const value = Number(raw);
+                const max = key === 'hour' ? 23 : 59;
+                if (!Number.isInteger(value) || value < 0 || value > max) {
+                    showTimeNotice(key === 'hour' ? 'Jam harus antara 00 dan 23.' : 'Menit harus antara 00 dan 59.');
+                    syncTimeInputs(true);
+                    return;
+                }
+                if (key === 'minute' && state.hour === null) {
+                    showTimeNotice('Isi jam terlebih dahulu.');
+                    syncTimeInputs(true);
+                    return;
+                }
+
+                if (key === 'hour') chooseHour(value, { guide: false });
+                else chooseMinute(value, { guide: false });
+                syncTimeInputs(true);
+            }
+
+            [['hour', el.hourInput, el.minuteInput], ['minute', el.minuteInput, null]].forEach(([key, input, next]) => {
+                input.addEventListener('focus', () => input.select());
+                input.addEventListener('input', () => {
+                    const digits = input.value.replace(/\D/g, '').slice(0, 2);
+                    if (digits !== input.value) input.value = digits;
+                    if (digits.length === 2) {
+                        commitTimeInput(key);
+                        if (next) next.focus();
+                    }
+                });
+                input.addEventListener('keydown', (e) => {
+                    if (e.key !== 'Enter') return;
+                    e.preventDefault();
+                    commitTimeInput(key);
+                    if (next) next.focus();
+                    else input.blur();
+                });
+                input.addEventListener('blur', () => commitTimeInput(key));
             });
 
             el.guestMinus.addEventListener('click', () => { state.guests = Math.max(1, state.guests - 1); render(); });

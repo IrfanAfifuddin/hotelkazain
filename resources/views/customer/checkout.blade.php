@@ -21,6 +21,10 @@
 
             {{-- ===================== FORM ===================== --}}
             <form id="checkoutForm" novalidate class="space-y-6">
+                <div id="timePassedNotice" @class(['rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900', 'hidden' => ! $checkInPassed]) role="alert">
+                    <p>{{ \App\Services\AvailabilityService::CHECK_IN_PASSED_MESSAGE }}</p>
+                    <a data-time-passed-link href="{{ route('customer.availability') }}" class="mt-2 inline-block font-semibold underline">Pilih jam lain</a>
+                </div>
                 <p id="serverError" class="hidden rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert"></p>
 
                 <div class="bg-white border border-black/5 rounded-2xl shadow-sm">
@@ -60,8 +64,8 @@
                         <label class="flex items-start gap-3 pt-1 cursor-pointer">
                             <input type="checkbox" id="agree_terms" name="agree_terms" value="1" class="mt-1 w-4 h-4 accent-[#A8844F]">
                             <span class="text-gray-700">
-                                Saya menyetujui <a href="#" class="underline font-medium text-gray-900">Syarat dan Ketentuan</a>
-                                serta <a href="#" class="underline font-medium text-gray-900">Kebijakan Privasi</a> Kazain Hotel.
+                                Saya menyetujui <button type="button" data-legal-open="termsModal" aria-haspopup="dialog" class="underline font-medium text-gray-900 hover:text-gold">Syarat dan Ketentuan</button>
+                                serta <button type="button" data-legal-open="privacyModal" aria-haspopup="dialog" class="underline font-medium text-gray-900 hover:text-gold">Kebijakan Privasi</button> Kazain Hotel.
                             </span>
                         </label>
 
@@ -121,6 +125,112 @@
             </aside>
         </div>
     </div>
+
+    {{-- ===================== POPUP SYARAT & KEBIJAKAN (di luar form) ===================== --}}
+    @php
+        $legalModals = [
+            'termsModal' => 'Syarat dan Ketentuan',
+            'privacyModal' => 'Kebijakan Privasi',
+        ];
+    @endphp
+    @foreach ($legalModals as $modalId => $modalTitle)
+        <dialog id="{{ $modalId }}" data-legal-modal aria-labelledby="{{ $modalId }}Title"
+                class="m-auto w-[calc(100%-2rem)] max-w-2xl rounded-2xl border border-black/5 bg-white p-0 text-gray-800 shadow-2xl backdrop:bg-black/50">
+            <div class="flex max-h-[85vh] flex-col">
+                <div class="flex items-start justify-between gap-4 border-b border-gray-100 px-6 py-4">
+                    <h2 id="{{ $modalId }}Title" class="font-display text-xl font-semibold text-gray-900">{{ $modalTitle }}</h2>
+                    <button type="button" data-legal-close aria-label="Tutup" class="-mr-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 hover:text-gray-900">
+                        <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                    </button>
+                </div>
+
+                <div class="space-y-5 overflow-y-auto px-6 py-5 text-[15px] leading-relaxed text-gray-700">
+                    @if ($modalId === 'termsModal')
+                        <section>
+                            <h3 class="font-semibold text-gray-900">1. Pemesanan</h3>
+                            <ul class="mt-2 list-disc space-y-1.5 pl-5">
+                                <li>Pemesanan melalui website tersedia dalam dua jenis: Short Time (5 atau 8 jam) dan Full Day.</li>
+                                <li>Full Day: check-in mulai pukul 14.00 dan check-out paling lambat pukul 12.00 pada hari terakhir menginap. Short Time: jam check-out mengikuti jam check-in yang dipilih ditambah durasinya.</li>
+                                <li>Setiap kamar dapat dihuni maksimal 2 tamu.</li>
+                                <li>Ingin check-in lebih awal? Konfirmasi dulu ke resepsionis. Check-in lebih awal tergantung ketersediaan kamar.</li>
+                                <li>Jam check-in harus lebih besar dari waktu saat ini (zona waktu WIB).</li>
+                            </ul>
+                        </section>
+                        <section>
+                            <h3 class="font-semibold text-gray-900">2. Pembayaran</h3>
+                            <ul class="mt-2 list-disc space-y-1.5 pl-5">
+                                <li>Pembayaran dilakukan penuh (lunas) melalui Virtual Account (transfer bank) yang diproses oleh Midtrans.</li>
+                                <li>Batas pembayaran maksimal 20 menit dan tidak melewati waktu check-in. Jika check-in kurang dari 20 menit lagi, waktu bayar menjadi lebih singkat.</li>
+                                <li>Pemesanan yang tidak dibayar sampai batas waktu berakhir akan kedaluwarsa dan kamar dilepas kembali.</li>
+                                <li>Kode booking dikirimkan ke alamat email yang Anda isi setelah pembayaran dikonfirmasi.</li>
+                            </ul>
+                        </section>
+                        <section>
+                            <h3 class="font-semibold text-gray-900">3. Pembatalan dan pengembalian dana</h3>
+                            <ul class="mt-2 list-disc space-y-1.5 pl-5">
+                                <li>Pemesanan yang sudah dibayar tidak dapat dibatalkan dan dana tidak dapat dikembalikan. Mohon pastikan tanggal, jam, dan tipe kamar sudah sesuai sebelum membayar.</li>
+                                <li>Pengecualian: jika pembayaran baru diterima setelah batas waktu bayar berakhir, atau kamar yang dipesan sudah terisi pemesanan lain, pemesanan tersebut tidak dikonfirmasi dan ditandai untuk pengembalian dana. Pengembalian dana diproses secara manual oleh pihak hotel.</li>
+                                <li>Untuk menanyakan pengembalian dana, hubungi resepsionis melalui WhatsApp 0821-4233-1906 dengan menyertakan kode pemesanan Anda.</li>
+                            </ul>
+                        </section>
+                        <section>
+                            <h3 class="font-semibold text-gray-900">4. Selama menginap</h3>
+                            <ul class="mt-2 list-disc space-y-1.5 pl-5">
+                                <li>Tamu wajib menitipkan KTP asli kepada resepsionis saat check-in sebagai deposit. KTP dikembalikan saat check-out.</li>
+                                <li>Silakan konfirmasi terlebih dahulu ke resepsionis sebelum membawa tamu dari luar masuk ke kamar.</li>
+                                <li>Tersedia parkir gratis untuk sepeda motor. Parkir untuk mobil belum tersedia.</li>
+                                <li>Kazain Hotel tidak menyediakan sarapan.</li>
+                            </ul>
+                        </section>
+                    @else
+                        <section>
+                            <h3 class="font-semibold text-gray-900">1. Data yang kami kumpulkan</h3>
+                            <p class="mt-2">Saat Anda memesan, kami menyimpan:</p>
+                            <ul class="mt-2 list-disc space-y-1.5 pl-5">
+                                <li>Nama lengkap, nomor telepon, dan alamat email.</li>
+                                <li>Data pemesanan: kamar, tanggal dan jam check-in dan check-out, jumlah tamu, total harga, serta status pembayaran dan kode booking.</li>
+                            </ul>
+                            <p class="mt-2">Kami tidak meminta password atau data kartu pembayaran di website ini. Pembayaran dilakukan di halaman Midtrans.</p>
+                        </section>
+                        <section>
+                            <h3 class="font-semibold text-gray-900">2. Penggunaan data</h3>
+                            <ul class="mt-2 list-disc space-y-1.5 pl-5">
+                                <li>Memproses dan mengonfirmasi pemesanan Anda.</li>
+                                <li>Membuat transaksi pembayaran dan memeriksa statusnya.</li>
+                                <li>Mengirim kode booking ke email Anda.</li>
+                                <li>Menghubungi Anda terkait pemesanan, termasuk pengembalian dana bila berlaku.</li>
+                                <li>Penyusunan laporan penjualan hotel.</li>
+                            </ul>
+                        </section>
+                        <section>
+                            <h3 class="font-semibold text-gray-900">3. Pihak yang menerima data</h3>
+                            <ul class="mt-2 list-disc space-y-1.5 pl-5">
+                                <li>Midtrans (penyedia pembayaran): menerima nama, email, nomor telepon, dan rincian kamar serta nominal untuk membuat transaksi Virtual Account.</li>
+                                <li>Layanan pengiriman email yang digunakan hotel: menerima alamat email Anda untuk mengirim kode booking.</li>
+                                <li>Petugas Kazain Hotel (admin dan resepsionis): dapat melihat data pemesanan untuk melayani Anda.</li>
+                            </ul>
+                        </section>
+                        <section>
+                            <h3 class="font-semibold text-gray-900">4. Penyimpanan di peramban Anda</h3>
+                            <ul class="mt-2 list-disc space-y-1.5 pl-5">
+                                <li>Isian nama, telepon, dan email disimpan sementara di sessionStorage peramban agar tidak hilang saat Anda kembali ke langkah sebelumnya. Data ini dihapus setelah pemesanan dibuat atau tab ditutup.</li>
+                                <li>Nomor pesanan yang belum dibayar disimpan di localStorage agar Anda dapat kembali ke halaman pembayaran. Data ini dihapus setelah pembayaran selesai.</li>
+                                <li>Website memakai cookie sesi untuk keamanan formulir.</li>
+                            </ul>
+                        </section>
+                        <section>
+                            <h3 class="font-semibold text-gray-900">5. Pertanyaan tentang data Anda</h3>
+                            <p class="mt-2">Hubungi resepsionis melalui WhatsApp 0821-4233-1906.</p>
+                        </section>
+                    @endif
+                </div>
+
+                <div class="border-t border-gray-100 px-6 py-4 text-right">
+                    <button type="button" data-legal-close class="rounded-full bg-gray-900 px-6 py-2.5 text-sm font-semibold text-white hover:bg-gray-800">Tutup</button>
+                </div>
+            </div>
+        </dialog>
+    @endforeach
 @endsection
 
 @push('scripts')
@@ -141,6 +251,16 @@
             // Tombol kembali membawa pilihan sebelumnya
             const query = KB.bookingQuery(booking);
             document.getElementById('backLink').href = `${AVAILABILITY_URL}?${query}`;
+
+            const timePassedNotice = document.getElementById('timePassedNotice');
+            timePassedNotice.querySelector('[data-time-passed-link]').href = `${AVAILABILITY_URL}?${query}`;
+            function showTimePassed() {
+                timePassedNotice.classList.remove('hidden');
+                timePassedNotice.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+            if (booking.start <= new Date()) {
+                timePassedNotice.classList.remove('hidden');
+            }
 
             // ---------- Ringkasan ----------
             document.getElementById('summaryRooms').textContent = booking.roomsText;
@@ -262,6 +382,12 @@
                     const result = await response.json();
 
                     if (!response.ok) {
+                        if (response.status === 422 && result.errors && result.errors.check_in_time) {
+                            showTimePassed();
+                            submitButton.disabled = false;
+                            submitButton.textContent = 'Lanjut ke Pembayaran →';
+                            return;
+                        }
                         const validationMessages = Object.values(result.errors || {}).flat();
                         throw new Error(validationMessages.join(' ') || result.message || 'Booking gagal dibuat.');
                     }
@@ -282,6 +408,35 @@
                     submitButton.disabled = false;
                     submitButton.textContent = 'Lanjut ke Pembayaran →';
                 }
+            });
+        })();
+    </script>
+    <script>
+        (function () {
+            let opener = null;
+            const dialogs = document.querySelectorAll('dialog[data-legal-modal]');
+
+            document.querySelectorAll('[data-legal-open]').forEach((trigger) => {
+                trigger.addEventListener('click', (event) => {
+                    event.preventDefault();
+                    const dialog = document.getElementById(trigger.dataset.legalOpen);
+                    if (!dialog) return;
+                    opener = trigger;
+                    dialog.showModal();
+                });
+            });
+
+            dialogs.forEach((dialog) => {
+                dialog.querySelectorAll('[data-legal-close]').forEach((button) => {
+                    button.addEventListener('click', () => dialog.close());
+                });
+                dialog.addEventListener('click', (event) => {
+                    if (event.target === dialog) dialog.close();
+                });
+                dialog.addEventListener('close', () => {
+                    if (opener) opener.focus({ preventScroll: true });
+                    opener = null;
+                });
             });
         })();
     </script>

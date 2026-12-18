@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\Booking;
 use App\Models\Customer;
 use App\Models\Room;
+use App\Services\AvailabilityService;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -116,6 +118,47 @@ class CustomerBookingTest extends TestCase
         ]))->assertUnprocessable()->assertJsonValidationErrors('check_in_time');
 
         $this->assertDatabaseCount('bookings', 0);
+    }
+
+    public function test_check_in_passed_is_compared_per_minute_in_jakarta(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-10-15 10:00:45', 'Asia/Jakarta'));
+
+        $this->assertTrue(AvailabilityService::hasCheckInPassed('2026-10-15', '10:00'));
+        $this->assertFalse(AvailabilityService::hasCheckInPassed('2026-10-15', '10:01'));
+        $this->assertFalse(AvailabilityService::hasCheckInPassed('2026-10-16', '00:00'));
+    }
+
+    public function test_availability_and_checkout_reject_or_warn_about_passed_check_in(): void
+    {
+        $this->travelTo(now()->setDate(2026, 10, 15)->setTime(10, 0));
+
+        $this->getJson('/availability?date=2026-10-15&check_in_time=09:00&booking_type=Short%20Time&duration_hours=5')
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.check_in_time.0', AvailabilityService::CHECK_IN_PASSED_MESSAGE);
+
+        $this->get('/checkout?check_in_date=2026-10-15&check_in_time=09:00')
+            ->assertOk()
+            ->assertSee(AvailabilityService::CHECK_IN_PASSED_MESSAGE);
+    }
+
+    public function test_checkout_page_has_legal_dialogs_outside_form(): void
+    {
+        $html = $this->get('/checkout')->assertOk()->getContent();
+
+        $this->assertStringContainsString('id="termsModal"', $html);
+        $this->assertStringContainsString('id="privacyModal"', $html);
+        $this->assertStringNotContainsString('href="#"', $html);
+        $this->assertLessThan(strpos($html, 'id="termsModal"'), strrpos($html, '</form>'));
+    }
+
+    public function test_home_shows_new_destinations(): void
+    {
+        $this->get('/')->assertOk()
+            ->assertSee('Stasiun Tugu')
+            ->assertSee('Benteng Vredeburg')
+            ->assertDontSee('Parangtritis')
+            ->assertDontSee('Bandara YIA');
     }
 
     public function test_customer_booking_accepts_check_in_twenty_minutes_away(): void

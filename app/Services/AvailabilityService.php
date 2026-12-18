@@ -8,6 +8,25 @@ use Carbon\CarbonImmutable;
 
 class AvailabilityService
 {
+    public const CHECK_IN_PASSED_MESSAGE = 'Jam check-in sudah lewat. Silakan pilih jam check-in yang masih tersedia.';
+
+    /**
+     * Aturan sama dengan isTimeAvailable di halaman Cek Ketersediaan: dibandingkan per menit
+     * dalam Asia/Jakarta, dan jam check-in harus lebih besar dari menit saat ini.
+     */
+    public static function hasCheckInPassed(string $date, string $time): bool
+    {
+        $timezone = 'Asia/Jakarta';
+
+        $checkIn = CarbonImmutable::createFromFormat('Y-m-d H:i', $date.' '.$time, $timezone);
+
+        if ($checkIn === false) {
+            return false;
+        }
+
+        return $checkIn->startOfMinute()->lessThanOrEqualTo(CarbonImmutable::now($timezone)->startOfMinute());
+    }
+
     public function checkAvailability(
         string $date,
         ?string $checkInTime = null,

@@ -3,7 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Rules\EmailDomainIsAllowed;
-use Carbon\CarbonImmutable;
+use App\Services\AvailabilityService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
@@ -54,12 +54,11 @@ class StoreCustomerBookingRequest extends FormRequest
                     return;
                 }
 
-                $checkIn = CarbonImmutable::parse(
-                    $this->string('check_in_date')->toString().' '.$this->string('check_in_time')->toString(),
-                );
-
-                if ($checkIn->lessThanOrEqualTo(now())) {
-                    $validator->errors()->add('check_in_time', 'Waktu check-in harus lebih dari waktu saat ini.');
+                if (AvailabilityService::hasCheckInPassed(
+                    $this->string('check_in_date')->toString(),
+                    $this->string('check_in_time')->toString(),
+                )) {
+                    $validator->errors()->add('check_in_time', AvailabilityService::CHECK_IN_PASSED_MESSAGE);
 
                     return;
                 }
