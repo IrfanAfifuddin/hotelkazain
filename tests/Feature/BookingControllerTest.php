@@ -6,6 +6,7 @@ use App\Models\Booking;
 use App\Models\Customer;
 use App\Models\Room;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -623,6 +624,175 @@ class BookingControllerTest extends TestCase
             ->assertJsonPath('rooms.0.room_number', '101')
             ->assertJsonPath('rooms.0.is_available', true)
             ->assertJsonPath('rooms.0.status', 'Available');
+    }
+
+    private function secondRoom(string $number = '102'): Room
+    {
+        return Room::create([
+            'room_number' => $number,
+            'room_type' => 'King',
+            'room_status' => 'Available',
+            'price_5_hours' => 150000,
+            'price_8_hours' => 200000,
+            'full_day_price' => 350000,
+        ]);
+    }
+
+    /**
+     * @param  array<int, int>  $roomIds
+     * @return array<string, mixed>
+     */
+    private function updatePayload(Booking $booking, array $roomIds): array
+    {
+        return [
+            'customer_name' => 'Tamu Existing',
+            'phone_number' => '081111111111',
+            'email' => $booking->customer->email,
+            'room_ids' => $roomIds,
+            'booking_type' => 'Short Time 5 Jam',
+            'check_in_time' => '2027-01-18 10:00:00',
+            'check_out_time' => '2027-01-18 15:00:00',
+            'booking_status' => 'Confirmed',
+            'payment_status' => 'Paid',
+            'payment_method' => 'Cash',
+        ];
+    }
+
+    public function test_single_room_booking_moves_to_new_room_and_releases_old_room(): void
+    {
+        $target = $this->secondRoom();
+        $booking = $this->createExistingBooking($this->room, '2027-01-18 10:00:00', '2027-01-18 15:00:00');
+
+        $this->actingAs($this->admin)
+            ->putJson(route('admin.pemesanan.update', $booking), $this->updatePayload($booking, [$target->id]))
+            ->assertRedirect(route('admin.pemesanan.index'));
+
+        $this->assertSame($target->id, $booking->fresh()->room_id);
+        $this->assertSame([$target->id], $booking->fresh()->rooms()->pluck('rooms.id')->all());
+        $this->assertNotContains($this->room->id, Booking::overlappingRoomIds(
+            CarbonImmutable::parse('2027-01-18 10:00:00'),
+            CarbonImmutable::parse('2027-01-18 15:00:00'),
+        ));
+    }
+
+    public function test_single_room_booking_rejects_more_than_one_room(): void
+    {
+        $other = $this->secondRoom();
+        $booking = $this->createExistingBooking($this->room, '2027-01-18 10:00:00', '2027-01-18 15:00:00');
+
+        $this->actingAs($this->admin)
+            ->putJson(route('admin.pemesanan.update', $booking), $this->updatePayload($booking, [$this->room->id, $other->id]))
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.room_ids.0', 'Pemesanan 1 kamar hanya boleh memilih 1 kamar.');
+
+        $this->assertSame([$this->room->id], $booking->fresh()->rooms()->pluck('rooms.id')->all());
+    }
+
+    public function test_multi_room_booking_keeps_other_rooms_when_saved(): void
+    {
+        $other = $this->secondRoom();
+        $booking = $this->createExistingBooking($this->room, '2027-01-18 10:00:00', '2027-01-18 15:00:00', additionalRooms: [$other]);
+
+        $this->actingAs($this->admin)
+            ->putJson(route('admin.pemesanan.update', $booking), $this->updatePayload($booking, [$this->room->id, $other->id]))
+            ->assertRedirect(route('admin.pemesanan.index'));
+
+        $this->assertEqualsCanonicalizing([$this->room->id, $other->id], $booking->fresh()->rooms()->pluck('rooms.id')->all());
+        $this->assertSame($this->room->id, $booking->fresh()->room_id);
+    }
+
+    public function test_booking_with_empty_pivot_is_treated_as_single_room_and_pivot_is_filled(): void
+    {
+        $booking = $this->createExistingBooking($this->room, '2027-01-18 10:00:00', '2027-01-18 15:00:00');
+        $booking->rooms()->detach();
+
+        $this->actingAs($this->admin)->get(route('admin.pemesanan.edit', $booking))
+            ->assertOk()
+            ->assertSee('type="radio"', false);
+
+        $this->actingAs($this->admin)
+            ->putJson(route('admin.pemesanan.update', $booking), $this->updatePayload($booking, [$this->room->id]))
+            ->assertRedirect(route('admin.pemesanan.index'));
+
+        $this->assertSame([$this->room->id], $booking->fresh()->rooms()->pluck('rooms.id')->all());
+        $this->assertSame($this->room->id, $booking->fresh()->room_id);
+    }
+
+    public function test_booking_with_room_id_different_from_pivot_starts_from_pivot_room_and_syncs_room_id(): void
+    {
+        $pivotRoom = $this->secondRoom();
+        $booking = $this->createExistingBooking($this->room, '2027-01-18 10:00:00', '2027-01-18 15:00:00');
+        $booking->rooms()->sync([$pivotRoom->id => ['price' => 150000]]);
+
+        $response = $this->actingAs($this->admin)->get(route('admin.pemesanan.edit', $booking))->assertOk();
+        $this->assertSame([$pivotRoom->id], $response->viewData('currentRoomIds'));
+        $response->assertSee('Kamar dipilih: No. 102', false);
+
+        $this->actingAs($this->admin)
+            ->putJson(route('admin.pemesanan.update', $booking), $this->updatePayload($booking, [$pivotRoom->id]))
+            ->assertRedirect(route('admin.pemesanan.index'));
+
+        $this->assertSame($pivotRoom->id, $booking->fresh()->room_id);
+    }
+
+    public function test_early_checked_out_room_cannot_be_removed_through_edit_form(): void
+    {
+        $other = $this->secondRoom();
+        $target = $this->secondRoom('103');
+        $booking = $this->createExistingBooking($this->room, '2027-01-18 10:00:00', '2027-01-18 15:00:00', additionalRooms: [$other]);
+        $booking->rooms()->updateExistingPivot($other->id, ['checked_out_at' => '2027-01-18 12:00:00']);
+
+        $this->actingAs($this->admin)
+            ->putJson(route('admin.pemesanan.update', $booking), $this->updatePayload($booking, [$this->room->id, $target->id]))
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.room_ids.0', 'Kamar yang sudah check-out lebih awal tidak bisa dipindah atau dihapus.');
+
+        $this->assertNotNull($booking->fresh()->rooms()->where('rooms.id', $other->id)->first()->pivot->checked_out_at);
+    }
+
+    public function test_edit_page_renders_room_numbers_and_checkboxes_for_multi_room_booking(): void
+    {
+        $other = $this->secondRoom();
+        $booking = $this->createExistingBooking($this->room, '2027-01-18 10:00:00', '2027-01-18 15:00:00', additionalRooms: [$other]);
+
+        $this->actingAs($this->admin)->get(route('admin.pemesanan.edit', $booking))
+            ->assertOk()
+            ->assertSee('type="checkbox"', false)
+            ->assertDontSee('type="radio"', false)
+            ->assertSee('data-room-number="101"', false)
+            ->assertSee('data-room-number="102"', false);
+    }
+
+    public function test_available_rooms_returns_hours_only_for_booked_room_and_excludes_own_booking(): void
+    {
+        $booking = $this->createExistingBooking($this->room, '2027-01-18 10:00:00', '2027-01-18 15:00:00');
+        $query = [
+            'check_in_time' => '2027-01-18 11:00:00',
+            'check_out_time' => '2027-01-18 16:00:00',
+            'booking_type' => 'Short Time 5 Jam',
+        ];
+
+        $response = $this->actingAs($this->admin)->getJson(route('admin.pemesanan.available-rooms', $query))
+            ->assertOk()
+            ->assertJsonPath('rooms.0.is_booked', true)
+            ->assertJsonPath('rooms.0.booked_from', '10:00')
+            ->assertJsonPath('rooms.0.booked_until', '15:00');
+
+        $this->assertStringNotContainsString('Tamu Existing', $response->getContent());
+
+        $this->actingAs($this->admin)
+            ->getJson(route('admin.pemesanan.available-rooms', $query + ['exclude_booking_id' => $booking->id]))
+            ->assertOk()
+            ->assertJsonPath('rooms.0.is_booked', false)
+            ->assertJsonPath('rooms.0.booked_from', null);
+    }
+
+    public function test_available_rooms_endpoint_is_not_accessible_to_guests(): void
+    {
+        $this->getJson(route('admin.pemesanan.available-rooms', [
+            'check_in_time' => '2027-01-18 11:00:00',
+            'booking_type' => 'Short Time 5 Jam',
+        ]))->assertUnauthorized();
     }
 
     private function createStaff(string $role): User

@@ -85,19 +85,27 @@
                     <svg class="h-4 w-4 text-kazain-primary" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 21h19.5m-18-18v18m10.5-18v18m6-13.5V21M6.75 6.75h.75m-.75 3h.75m-.75 3h.75m3-6h.75m-.75 3h.75m-.75 3h.75M6.75 21v-3.375c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21M3 3h12m-.75 4.5H21m-3.75 0h.008v.008h-.008V7.5Z"/></svg>
                     Pilih Kamar (minimal 1)
                 </h3>
-                <p class="text-xs text-kazain-muted">Kamar yang sedang dipesan ditandai. Pilih kamar lain jika ingin mengganti.</p>
-                <div id="edit-rooms-container" class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <p class="text-xs text-kazain-muted">
+                    @if($isSingleRoom)
+                        Pilih satu kamar. Klik kamar lain untuk memindahkan pemesanan.
+                    @else
+                        Kamar yang sedang dipesan ditandai. Pilih kamar lain jika ingin mengganti.
+                    @endif
+                </p>
+                <p id="edit-availability-notice" class="hidden rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"></p>
+                <div id="edit-rooms-container" class="grid grid-cols-2 sm:grid-cols-3 gap-2" data-single-room="{{ $isSingleRoom ? '1' : '0' }}">
                     @foreach($rooms as $room)
                         @php
-                            $isCurrentlyBooked = $booking->rooms->contains('id', $room->id);
+                            $isCurrentlyBooked = in_array($room->id, old('room_ids') ? array_map('intval', old('room_ids')) : $currentRoomIds, true);
+                            $isLockedRoom = in_array($room->id, $lockedRoomIds, true);
                             $roomPrice = match(true) {
                                 $booking->booking_type === 'Short Time 5 Jam' => $room->price_5_hours,
                                 $booking->booking_type === 'Short Time 8 Jam' => $room->price_8_hours,
                                 default => $room->full_day_price,
                             };
                         @endphp
-                        <label class="relative cursor-pointer rounded-xl border-2 transition hover:border-kazain-primary/40 hover:bg-gray-50 {{ $isCurrentlyBooked ? 'border-kazain-primary bg-gray-50' : 'border-kazain-border bg-kazain-surface' }}" data-room-id="{{ $room->id }}" data-price-5="{{ $room->price_5_hours }}" data-price-8="{{ $room->price_8_hours }}" data-price-full="{{ $room->full_day_price }}">
-                            <input type="checkbox" name="room_ids[]" value="{{ $room->id }}" {{ $isCurrentlyBooked ? 'checked' : '' }} class="sr-only" onchange="updateEditRoomSelection()">
+                        <label class="relative cursor-pointer rounded-xl border-2 transition hover:border-kazain-primary/40 hover:bg-gray-50 {{ $isCurrentlyBooked ? 'border-kazain-primary bg-gray-50' : 'border-kazain-border bg-kazain-surface' }}" data-room-id="{{ $room->id }}" data-room-number="{{ $room->room_number }}" data-locked="{{ $isLockedRoom ? '1' : '0' }}" data-price-5="{{ $room->price_5_hours }}" data-price-8="{{ $room->price_8_hours }}" data-price-full="{{ $room->full_day_price }}">
+                            <input type="{{ $isSingleRoom ? 'radio' : 'checkbox' }}" name="room_ids[]" value="{{ $room->id }}" {{ $isCurrentlyBooked ? 'checked' : '' }} class="sr-only" onchange="updateEditRoomSelection()">
                             <div class="p-3">
                                 <div class="flex items-center justify-between mb-1">
                                     <span class="text-xs font-semibold text-kazain-text">No. {{ $room->room_number }}</span>
@@ -109,13 +117,14 @@
                                 </div>
                                 <p class="text-xs text-kazain-muted">{{ $room->room_type }} Bed</p>
                                 <p class="text-xs text-kazain-primary mt-1" id="edit-price-{{ $room->id }}">Rp {{ number_format($roomPrice, 0, ',', '.') }}</p>
+                                <p class="mt-1 text-[11px] font-medium {{ $isLockedRoom ? 'text-kazain-muted' : 'hidden' }}" data-room-note>{{ $isLockedRoom ? 'Sudah check-out' : '' }}</p>
                             </div>
                         </label>
                     @endforeach
                 </div>
                 <p id="edit-selected-rooms-summary" class="mt-2 text-xs text-kazain-muted">
-                    @if($booking->rooms->count() > 0)
-                        Kamar dipilih: {{ $booking->rooms->pluck('room_number')->map(fn($n) => 'No. '.$n)->join(', ') }}
+                    @if(count($currentRoomIds) > 0)
+                        Kamar dipilih: {{ $rooms->whereIn('id', $currentRoomIds)->pluck('room_number')->map(fn($n) => 'No. '.$n)->join(', ') }}
                     @else
                         Pilih minimal 1 kamar
                     @endif
@@ -203,8 +212,103 @@
 
         let editSelectedRoomIds = Array.from(document.querySelectorAll('input[name="room_ids[]"]:checked')).map(el => el.value);
 
+        const editRoomsContainer = document.getElementById('edit-rooms-container');
+        const editIsSingleRoom = editRoomsContainer.dataset.singleRoom === '1';
+        const editAvailabilityUrl = @json(auth()->user()->role === 'Admin' ? route('admin.pemesanan.available-rooms') : route('receptionist.pemesanan.available-rooms'));
+        const editBookingId = @json($booking->id);
+        const editNotice = document.getElementById('edit-availability-notice');
+        const editLockedMessage = 'Kamar yang sudah check-out lebih awal tidak bisa dipindah atau dihapus.';
+
+        function showEditNotice(message) {
+            editNotice.textContent = message || '';
+            editNotice.classList.toggle('hidden', !message);
+        }
+
+        // Kamar yang sudah early check-out tidak boleh dilepas atau dipindah lewat form ini.
+        function enforceLockedRooms() {
+            const lockedInputs = Array.from(document.querySelectorAll('[data-locked="1"] input[name="room_ids[]"]'));
+            const needsRestore = lockedInputs.some(input => !input.checked);
+            if (needsRestore) {
+                lockedInputs.forEach(input => { input.checked = true; });
+                showEditNotice(editLockedMessage);
+            }
+        }
+
+        function setRoomNote(card, text, tone) {
+            const note = card.querySelector('[data-room-note]');
+            if (!note) return;
+            note.textContent = text || '';
+            note.classList.toggle('hidden', !text);
+            note.classList.remove('text-red-600', 'text-amber-700', 'text-kazain-muted');
+            note.classList.add(tone === 'danger' ? 'text-red-600' : tone === 'warn' ? 'text-amber-700' : 'text-kazain-muted');
+        }
+
+        function applyRoomAvailability(rooms) {
+            const byId = Object.fromEntries(rooms.map(room => [String(room.id), room]));
+            document.querySelectorAll('#edit-rooms-container [data-room-id]').forEach(card => {
+                const input = card.querySelector('input[name="room_ids[]"]');
+                const room = byId[card.dataset.roomId];
+                const locked = card.dataset.locked === '1';
+                card.classList.remove('opacity-60', 'cursor-not-allowed');
+                card.classList.add('cursor-pointer');
+                input.disabled = false;
+
+                if (locked) {
+                    setRoomNote(card, 'Sudah check-out', 'muted');
+                    return;
+                }
+                if (!room) {
+                    setRoomNote(card, '', 'muted');
+                    return;
+                }
+                if (room.is_booked) {
+                    input.checked = false;
+                    input.disabled = true;
+                    card.classList.add('opacity-60', 'cursor-not-allowed');
+                    card.classList.remove('cursor-pointer');
+                    const hours = room.booked_from && room.booked_until ? ` ${room.booked_from}–${room.booked_until}` : '';
+                    setRoomNote(card, `Dipesan${hours}`, 'danger');
+                } else if (room.is_maintenance) {
+                    setRoomNote(card, 'Maintenance', 'warn');
+                } else if (room.is_cleaning) {
+                    setRoomNote(card, 'Sedang dibersihkan', 'warn');
+                } else {
+                    setRoomNote(card, '', 'muted');
+                }
+            });
+            showEditNotice('');
+            updateEditRoomSelection();
+        }
+
+        let editAvailabilityRequestId = 0;
+        async function refreshEditAvailability() {
+            const checkIn = document.getElementById('edit_check_in_time').value;
+            const checkOut = document.getElementById('edit_check_out_time').value;
+            if (!checkIn || !checkOut) return;
+
+            const requestId = ++editAvailabilityRequestId;
+            const params = new URLSearchParams({
+                check_in_time: checkIn,
+                check_out_time: checkOut,
+                booking_type: document.getElementById('edit_booking_type').value,
+                exclude_booking_id: editBookingId,
+            });
+
+            try {
+                const response = await fetch(`${editAvailabilityUrl}?${params}`, { headers: { Accept: 'application/json' } });
+                if (!response.ok) throw new Error('availability');
+                const result = await response.json();
+                if (requestId !== editAvailabilityRequestId) return;
+                applyRoomAvailability(result.rooms || []);
+            } catch (error) {
+                if (requestId !== editAvailabilityRequestId) return;
+                showEditNotice('Ketersediaan kamar belum bisa dicek. Pemeriksaan tetap dilakukan saat menyimpan.');
+            }
+        }
+
         // Update room selection UI
         function updateEditRoomSelection() {
+            enforceLockedRooms();
             editSelectedRoomIds = Array.from(document.querySelectorAll('input[name="room_ids[]"]:checked')).map(el => el.value);
 
             document.querySelectorAll('[id^="edit-price-"]').forEach(el => {
@@ -313,6 +417,10 @@
         // Initialize on load
         document.addEventListener('DOMContentLoaded', function() {
             updateEditRoomSelection();
+            refreshEditAvailability();
+            ['edit_check_in_time', 'edit_check_out_time', 'edit_booking_type'].forEach(id => {
+                document.getElementById(id).addEventListener('change', refreshEditAvailability);
+            });
         });
     </script>
 

@@ -123,6 +123,8 @@ class BookingController extends Controller
             $validated['exclude_booking_id'] ?? null,
         );
 
+        $bookedHours = $this->bookedHoursByRoom($checkIn, $checkOut, $validated['exclude_booking_id'] ?? null);
+
         $rooms = Room::query()
             ->orderBy('room_number')
             ->get([
@@ -135,12 +137,14 @@ class BookingController extends Controller
                 'price_8_hours',
                 'full_day_price',
             ])
-            ->map(function (Room $room) use ($unavailableRoomIds): array {
+            ->map(function (Room $room) use ($unavailableRoomIds, $bookedHours): array {
                 $isMaintenance = $room->room_status === 'Maintenance';
                 $computedCleaning = $room->computed_status === 'Cleaning';
                 $isBooked = in_array($room->id, $unavailableRoomIds, true);
 
                 return [
+                    'booked_from' => $isBooked ? ($bookedHours[$room->id]['from'] ?? null) : null,
+                    'booked_until' => $isBooked ? ($bookedHours[$room->id]['until'] ?? null) : null,
                     'id' => $room->id,
                     'room_number' => $room->room_number,
                     'room_type' => $room->room_type,
@@ -165,6 +169,54 @@ class BookingController extends Controller
             'check_out_time' => $checkOut->toDateTimeString(),
             'rooms' => $rooms->values()->all(),
         ]);
+    }
+
+    /**
+     * Jam (HH:MM) pemesanan aktif yang menahan tiap kamar pada rentang waktu. Hanya jam, tanpa data tamu.
+     * Hanya dipakai endpoint staf (Admin/Receptionist).
+     *
+     * @return array<int, array{from: string, until: string}>
+     */
+    private function bookedHoursByRoom(Carbon $start, Carbon $end, ?int $excludingBookingId): array
+    {
+        $hours = [];
+
+        Booking::query()
+            ->activeOverlapping($start, $end)
+            ->when($excludingBookingId !== null, fn ($query) => $query->whereKeyNot($excludingBookingId))
+            ->with('rooms:id')
+            ->get(['id', 'room_id', 'check_in_time', 'check_out_time'])
+            ->each(function (Booking $booking) use (&$hours): void {
+                $roomIds = array_unique(array_map('intval', array_filter([
+                    $booking->room_id,
+                    ...$booking->rooms->pluck('id')->all(),
+                ])));
+
+                foreach ($roomIds as $roomId) {
+                    $hours[$roomId] ??= [
+                        'from' => $booking->check_in_time->format('H:i'),
+                        'until' => $booking->check_out_time->format('H:i'),
+                    ];
+                }
+            });
+
+        return $hours;
+    }
+
+    /**
+     * ID kamar yang dimiliki pemesanan. Pivot menjadi acuan; bila kosong, pakai room_id (data lama).
+     *
+     * @return array<int, int>
+     */
+    private function currentRoomIds(Booking $booking): array
+    {
+        $pivotIds = $booking->rooms->pluck('id')->map(fn (int|string $id): int => (int) $id)->sort()->values()->all();
+
+        if ($pivotIds !== []) {
+            return $pivotIds;
+        }
+
+        return $booking->room_id !== null ? [(int) $booking->room_id] : [];
     }
 
     /**
@@ -352,8 +404,15 @@ class BookingController extends Controller
     {
         $booking->load(['customer', 'rooms']);
         $rooms = Room::orderBy('room_number')->get();
+        $currentRoomIds = $this->currentRoomIds($booking);
+        $isSingleRoom = count($currentRoomIds) <= 1;
+        $lockedRoomIds = $booking->rooms
+            ->filter(fn (Room $room): bool => $room->pivot->checked_out_at !== null)
+            ->pluck('id')
+            ->map(fn (int|string $id): int => (int) $id)
+            ->all();
 
-        return view('bookings.edit', compact('booking', 'rooms'));
+        return view('bookings.edit', compact('booking', 'rooms', 'currentRoomIds', 'isSingleRoom', 'lockedRoomIds'));
     }
 
     /**
@@ -362,7 +421,9 @@ class BookingController extends Controller
     public function update(Request $request, Booking $booking)
     {
         $booking->load(['customer', 'rooms']);
-        $roomCount = $booking->rooms()->count();
+        $currentRoomIds = $this->currentRoomIds($booking);
+        $isSingleRoom = count($currentRoomIds) <= 1;
+        $roomCount = max(1, count($currentRoomIds));
         $maxGuests = max(2, $roomCount * 2);
 
         $request->validate([
@@ -393,7 +454,7 @@ class BookingController extends Controller
             'email.unique' => 'Email sudah digunakan oleh data customer lain. Gunakan email lain.',
         ]);
 
-        return DB::transaction(function () use ($request, $booking) {
+        return DB::transaction(function () use ($request, $booking, $currentRoomIds, $isSingleRoom) {
             $newRoomIds = collect($request->room_ids)->map(fn (int|string $roomId): int => (int) $roomId)->unique()->sort()->values()->all();
 
             // Query pertama di transaksi: kunci kamar baru (urut id agar tidak deadlock) sebelum cek overlap.
@@ -401,7 +462,29 @@ class BookingController extends Controller
 
             $oldStatus = $booking->booking_status;
             $newStatus = $request->booking_status;
-            $oldRoomIds = $booking->rooms()->pluck('room_id')->map(fn (int|string $roomId): int => (int) $roomId)->sort()->values()->all();
+            // Kamar lama = pivot, atau room_id bila pivot kosong; room_id yang berbeda dari pivot ikut dilepas.
+            $oldRoomIds = collect([...$currentRoomIds, $booking->room_id])
+                ->filter()
+                ->map(fn (int|string $roomId): int => (int) $roomId)
+                ->unique()->sort()->values()->all();
+
+            if ($isSingleRoom && count($newRoomIds) !== 1) {
+                throw ValidationException::withMessages([
+                    'room_ids' => ['Pemesanan 1 kamar hanya boleh memilih 1 kamar.'],
+                ]);
+            }
+
+            $lockedRoomIds = $booking->rooms
+                ->filter(fn (Room $room): bool => $room->pivot->checked_out_at !== null)
+                ->pluck('id')
+                ->map(fn (int|string $id): int => (int) $id)
+                ->all();
+
+            if (array_diff($lockedRoomIds, $newRoomIds) !== []) {
+                throw ValidationException::withMessages([
+                    'room_ids' => ['Kamar yang sudah check-out lebih awal tidak bisa dipindah atau dihapus.'],
+                ]);
+            }
             $checkIn = Carbon::parse($request->check_in_time);
             $checkOut = Carbon::parse($request->check_out_time);
             $scheduleChanged = ! $booking->check_in_time->equalTo($checkIn)
@@ -470,7 +553,12 @@ class BookingController extends Controller
                 ];
             }
 
+            $primaryRoomId = in_array((int) $booking->room_id, $newRoomIds, true) && ! $isSingleRoom
+                ? (int) $booking->room_id
+                : $newRoomIds[0];
+
             $updateData = [
+                'room_id' => $primaryRoomId,
                 'booking_type' => $bookingType,
                 'check_in_time' => $checkIn,
                 'check_out_time' => $checkOut,
